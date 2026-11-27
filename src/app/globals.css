@@ -147,6 +147,46 @@ body {
   opacity: 0.6;
 }
 
+/* ------------------------------------------------------------------ */
+/* Opening ceremony — LANE 4 typography tokens                        */
+/* ------------------------------------------------------------------ */
+
+/* Safe-area insets for the fixed opening overlay (notch / home bar). */
+.safe-overlay {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Thin gold monogram ring (opening header mark). */
+.monogram-ring {
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(182, 154, 112, 0.7);
+  border-radius: 9999px;
+  background: rgba(255, 254, 252, 0.35);
+}
+
+/* Slow expanding pulse ring behind "TAP TO OPEN" — motion-safe only. */
+@media (prefers-reduced-motion: no-preference) {
+  .tap-pulse-ring {
+    animation: tap-pulse 2.4s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
+  }
+}
+@keyframes tap-pulse {
+  0% {
+    transform: scale(0.82);
+    opacity: 0.9;
+  }
+  70% {
+    transform: scale(1.28);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.28);
+    opacity: 0;
+  }
+}
+
 /* Film grain overlay — subtle SVG turbulence, pointer-events none.
    The host must be positioned; this keeps the utility self-contained. */
 .grain {
@@ -157,8 +197,9 @@ body {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: 0.05;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  opacity: 0.04;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
 }
 
 /* Countdown flip card. */
@@ -211,4 +252,147 @@ body {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Opening atmosphere (LANE 3) — procedural only, no images.           */
+/* Used by src/components/opening/atmosphere/OpeningAtmosphere.        */
+/* ------------------------------------------------------------------ */
+
+/* Layered warm ivory/champagne radial washes — soft background depth.
+   Large, low-opacity, no hard edges, no saturated colour. The mid-screen
+   wash (50–62%) is deliberately the warmest/deepest of the set: it is
+   the band between envelope and CTA, and it must read champagne, not
+   blank ivory. Round 3 raises the mid-band warmth one more step
+   (0.40 → 0.48, light layer 0.55 → 0.62) — still soft, still no hard
+   edges. */
+.opening-wash {
+  background:
+    radial-gradient(
+      58rem 38rem at 50% 28%,
+      rgba(216, 190, 150, 0.32) 0%,
+      rgba(216, 190, 150, 0) 62%
+    ),
+    radial-gradient(
+      46rem 30rem at 50% 58%,
+      rgba(238, 214, 178, 0.48) 0%,
+      rgba(238, 214, 178, 0) 68%
+    ),
+    radial-gradient(
+      42rem 30rem at 50% 62%,
+      rgba(248, 244, 236, 0.62) 0%,
+      rgba(248, 244, 236, 0) 70%
+    ),
+    radial-gradient(
+      70rem 46rem at 50% 108%,
+      rgba(226, 205, 170, 0.2) 0%,
+      rgba(226, 205, 170, 0) 65%
+    );
+}
+
+/* At desktop widths the mid-screen band is a much larger empty field,
+   so the champagne wash there is a touch deeper (still soft, no hard
+   edges), with faint warm washes at the left/right edges of the band
+   so the sides stop reading empty. Mobile keeps the base wash above. */
+@media (min-width: 1024px) {
+  .opening-wash {
+    background:
+      radial-gradient(
+        58rem 38rem at 50% 28%,
+        rgba(216, 190, 150, 0.36) 0%,
+        rgba(216, 190, 150, 0) 62%
+      ),
+      radial-gradient(
+        52rem 34rem at 50% 58%,
+        rgba(238, 214, 178, 0.58) 0%,
+        rgba(238, 214, 178, 0) 68%
+      ),
+      radial-gradient(
+        48rem 34rem at 50% 62%,
+        rgba(248, 244, 236, 0.66) 0%,
+        rgba(248, 244, 236, 0) 70%
+      ),
+      radial-gradient(
+        70rem 46rem at 50% 108%,
+        rgba(226, 205, 170, 0.24) 0%,
+        rgba(226, 205, 170, 0) 65%
+      ),
+      radial-gradient(
+        26rem 30rem at 6% 58%,
+        rgba(232, 205, 165, 0.22) 0%,
+        rgba(232, 205, 165, 0) 70%
+      ),
+      radial-gradient(
+        26rem 30rem at 94% 58%,
+        rgba(232, 205, 165, 0.22) 0%,
+        rgba(232, 205, 165, 0) 70%
+      );
+  }
+}
+
+/* Faint warm vignette — the centre light holds, the edges recede. */
+.opening-vignette {
+  background: radial-gradient(
+    120% 90% at 50% 45%,
+    rgba(0, 0, 0, 0) 62%,
+    rgba(96, 78, 55, 0.1) 100%
+  );
+}
+
+/* Marble surface suggestion for the lower portion under the envelope.
+   Barely-there: two hairline veins at ~4–5% opacity over a soft ivory
+   wash, masked so it fades in from a soft top edge. If it ever reads as
+   a fake texture, delete the vein layers and keep the wash only. */
+.opening-marble {
+  background:
+    radial-gradient(
+      120% 90% at 50% 0%,
+      rgba(255, 255, 255, 0.35) 0%,
+      rgba(255, 255, 255, 0) 55%
+    ),
+    linear-gradient(
+      115deg,
+      transparent 0 42%,
+      rgba(182, 154, 112, 0.05) 42.4%,
+      transparent 43% 68%,
+      rgba(120, 105, 85, 0.045) 68.4%,
+      transparent 69%
+    ),
+    linear-gradient(
+      63deg,
+      transparent 0 30%,
+      rgba(182, 154, 112, 0.04) 30.4%,
+      transparent 31% 78%,
+      rgba(120, 105, 85, 0.04) 78.4%,
+      transparent 79%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(248, 245, 239, 0) 0%,
+      rgba(239, 233, 222, 0.5) 100%
+    );
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 22%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 22%);
+}
+
+/* Contact shadow under the envelope — a tight, soft ellipse in warm
+   brown, darkest at its top edge (right under the envelope) and fading
+   fast, so it reads as the envelope's own shadow, not a wide grey
+   smudge. POSITION IS NOT IN THIS CLASS: OpeningAtmosphere positions
+   it in JS from the envelope element's live bounding rect (inline
+   top/left/width) and unhides it only after the first measurement.
+   The width here is only the pre-measurement fallback, and opacity 0
+   is the safe default — a shadow that has never been measured must
+   never be seen floating at a guessed position. */
+.opening-shadow {
+  width: min(22rem, 70vw);
+  height: 1.75rem;
+  opacity: 0;
+  background: radial-gradient(
+    50% 50% at 50% 42%,
+    rgba(74, 58, 38, 0.3) 0%,
+    rgba(74, 58, 38, 0.12) 38%,
+    rgba(74, 58, 38, 0) 70%
+  );
+  filter: blur(3px);
 }

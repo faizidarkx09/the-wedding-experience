@@ -1,143 +1,43 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
-import * as THREE from "three";
+import { Canvas } from "@react-three/fiber";
+import {
+  prefersReducedMotion,
+  webglAvailable,
+  type OpenPhase,
+} from "./openingPhase";
+import { EnvelopeScene } from "./three/EnvelopeScene";
 
 /**
- * Ambient 3D scene behind the envelope: slowly rotating champagne-gold
- * rings, a field of drifting gold dust, soft bokeh and a warm glow disc.
- * Purely decorative — the opening works fully without it (CSS-3D envelope
- * + SVG wax seal), and this component renders nothing when WebGL is
- * unavailable or its context is lost.
+ * The 3D invitation envelope — a REAL Three.js / React Three Fiber
+ * object (separate meshes: back panel, side flaps, front pocket, top
+ * flap, inner card, metallic wax seal), driven by the ceremony `phase`
+ * from the orchestrator. This component owns no ceremony state: it only
+ * renders the pose for the phase it is given.
+ *
+ * Visual direction (from the design reference, procedural only): warm
+ * champagne/ivory paper, gold trim, metallic champagne-gold "M&E" wax
+ * seal, embossed floral details. No image from the reference is used
+ * anywhere — every texture is drawn on canvas in code.
+ *
+ * WebGL unavailable or context lost → renders nothing; the orchestrator
+ * falls back to the CSS-3D envelope.
  *
  * Mobile / battery discipline:
- *  - DPR capped at 1.5, `powerPreference: "low-power"`, fewer dust points
- *    on narrow screens.
+ *  - DPR capped at 1.5, `powerPreference: "low-power"`.
  *  - The render loop pauses when the tab is hidden or the scene scrolls
  *    off-screen (IntersectionObserver + visibilitychange), and resumes
  *    automatically.
- *  - prefers-reduced-motion renders one static frame (frameloop "demand",
- *    no rotation) instead of continuous motion.
+ *  - prefers-reduced-motion renders one static frame per phase
+ *    (frameloop "demand", poses snap to their end state).
  *  - `pointer-events-none` so the canvas can never swallow the tap that
  *    opens the invitation.
+ *  - Geometry is minimal: flat ShapeGeometry panels, one 48-segment
+ *    seal cylinder, two 32-segment half-cylinders, 3 tiny crumbs.
  */
 
-function Rings({ reduced }: { reduced: boolean }) {
-  const g1 = useRef<THREE.Group>(null);
-  const g2 = useRef<THREE.Group>(null);
-  const g3 = useRef<THREE.Group>(null);
-  useFrame((state) => {
-    if (reduced) return;
-    const t = state.clock.elapsedTime;
-    if (g1.current) {
-      g1.current.rotation.x = Math.sin(t * 0.18) * 0.35;
-      g1.current.rotation.y = t * 0.12;
-    }
-    if (g2.current) {
-      g2.current.rotation.x = Math.cos(t * 0.14) * 0.3;
-      g2.current.rotation.y = -t * 0.09;
-    }
-    if (g3.current) {
-      g3.current.rotation.z = t * 0.05;
-      g3.current.rotation.x = 0.5 + Math.sin(t * 0.1) * 0.12;
-    }
-  });
-  return (
-    <>
-      <group ref={g1}>
-        <mesh>
-          <torusGeometry args={[2.4, 0.012, 16, 120]} />
-          <meshStandardMaterial color="#b69a70" metalness={0.9} roughness={0.25} />
-        </mesh>
-      </group>
-      <group ref={g2}>
-        <mesh>
-          <torusGeometry args={[3.1, 0.008, 16, 120]} />
-          <meshStandardMaterial color="#c9a86a" metalness={0.85} roughness={0.3} />
-        </mesh>
-      </group>
-      <group ref={g3} rotation={[0.5, 0.4, 0]}>
-        <mesh>
-          <torusGeometry args={[1.7, 0.006, 12, 100]} />
-          <meshStandardMaterial color="#d9c29a" metalness={0.9} roughness={0.2} />
-        </mesh>
-      </group>
-    </>
-  );
-}
-
-function makeCloud(count: number, spreadX: number, spreadY: number, spreadZ: number): Float32Array {
-  const arr = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) {
-    arr[i * 3] = (Math.random() - 0.5) * spreadX;
-    arr[i * 3 + 1] = (Math.random() - 0.5) * spreadY;
-    arr[i * 3 + 2] = (Math.random() - 0.5) * spreadZ;
-  }
-  return arr;
-}
-
-function Dust({ count, reduced }: { count: number; reduced: boolean }) {
-  const ref = useRef<THREE.Points>(null);
-  const positions = useRef<Float32Array | null>(null);
-  if (!positions.current) {
-    positions.current = makeCloud(count, 9, 6, 3);
-  }
-  const positionArray = positions.current;
-  useFrame((state) => {
-    if (reduced || !ref.current) return;
-    ref.current.rotation.y = state.clock.elapsedTime * 0.02;
-  });
-  return (
-    <points ref={ref}>
-      <bufferGeometry>
-        <bufferAttribute attach="attributes-position" args={[positionArray, 3]} />
-      </bufferGeometry>
-      <pointsMaterial size={0.035} color="#b69a70" transparent opacity={0.7} sizeAttenuation />
-    </points>
-  );
-}
-
-/** A few larger, softer gold specks for depth — slow counter-drift. */
-function Bokeh({ reduced }: { reduced: boolean }) {
-  const ref = useRef<THREE.Points>(null);
-  const positions = useRef<Float32Array | null>(null);
-  if (!positions.current) {
-    positions.current = makeCloud(24, 8, 5, 2.5);
-  }
-  const positionArray = positions.current;
-  useFrame((state) => {
-    if (reduced || !ref.current) return;
-    ref.current.rotation.y = -state.clock.elapsedTime * 0.012;
-    ref.current.rotation.x = Math.sin(state.clock.elapsedTime * 0.05) * 0.06;
-  });
-  return (
-    <points ref={ref}>
-      <bufferGeometry>
-        <bufferAttribute attach="attributes-position" args={[positionArray, 3]} />
-      </bufferGeometry>
-      <pointsMaterial
-        size={0.14}
-        color="#d9c29a"
-        transparent
-        opacity={0.22}
-        sizeAttenuation
-        depthWrite={false}
-      />
-    </points>
-  );
-}
-
-function webglAvailable(): boolean {
-  try {
-    const c = document.createElement("canvas");
-    return Boolean(c.getContext("webgl2") || c.getContext("webgl"));
-  } catch {
-    return false;
-  }
-}
-
-export default function Envelope3D() {
+export default function Envelope3D({ phase = "idle" }: { phase?: OpenPhase }) {
   const [ok, setOk] = useState(false);
   const [reduced, setReduced] = useState(false);
   const [tabHidden, setTabHidden] = useState(false);
@@ -151,7 +51,7 @@ export default function Envelope3D() {
   useEffect(() => {
     setOk(webglAvailable());
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const applyMotion = () => setReduced(mq.matches);
+    const applyMotion = () => setReduced(mq.matches || prefersReducedMotion());
     applyMotion();
     mq.addEventListener("change", applyMotion);
 
@@ -180,11 +80,11 @@ export default function Envelope3D() {
     <div
       ref={wrapRef}
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 opacity-70"
+      className="pointer-events-none absolute inset-0"
     >
       <Canvas
         dpr={[1, 1.5]}
-        camera={{ position: [0, 0, 7], fov: 45 }}
+        camera={{ position: [0, 0.15, 6.4], fov: 40 }}
         gl={{ antialias: true, alpha: true, powerPreference: "low-power" }}
         frameloop={reduced ? "demand" : paused ? "never" : "always"}
         onCreated={({ gl }) => {
@@ -197,16 +97,7 @@ export default function Envelope3D() {
           });
         }}
       >
-        <ambientLight intensity={0.7} />
-        <directionalLight position={[4, 6, 4]} intensity={1.4} />
-        {/* Warm glow disc behind the rings. */}
-        <mesh position={[0, 0, -1.5]}>
-          <circleGeometry args={[4.2, 48]} />
-          <meshBasicMaterial color="#c9a86a" transparent opacity={0.08} depthWrite={false} />
-        </mesh>
-        <Rings reduced={reduced} />
-        <Dust count={dustCount} reduced={reduced} />
-        <Bokeh reduced={reduced} />
+        <EnvelopeScene phase={phase} reduced={reduced} dustCount={dustCount} />
       </Canvas>
     </div>
   );

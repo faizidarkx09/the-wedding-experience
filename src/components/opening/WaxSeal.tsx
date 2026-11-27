@@ -8,7 +8,7 @@ import { wedding } from "@/config/wedding";
  *
  * Hand-poured look: an irregular, slightly wobbly blob (never a perfect
  * circle), a champagne-gold radial gradient with a specular sheen, an
- * embossed inner ring and an embossed "ME" monogram in Cormorant Garamond.
+ * embossed inner ring and an embossed "M&E" monogram in Cormorant Garamond.
  *
  * `state` drives the break — "intact" | "breaking" | "broken":
  *   intact   — whole seal, sheen and monogram visible.
@@ -38,6 +38,11 @@ export default function WaxSeal({
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
   }, []);
+
+  // Seal monogram from the config monogram ("M & E") with spaces
+  // removed — never `initials` ("ME"): the ampersand must survive.
+  // (Navigation/footer keep using `initials` for their compact wordmark.)
+  const sealText = wedding.couple.monogram.replace(/\s/g, "");
 
   // 0 when reduced motion is requested — every transition becomes instant.
   const d = reduced ? 0 : 1;
@@ -121,7 +126,7 @@ export default function WaxSeal({
             opacity="0.5"
             transform="translate(50 50) scale(0.8) translate(-50 -50)"
           />
-          <circle cx="38" cy="93" r="3.4" fill="url(#waxGold)" />
+          <ellipse cx="38" cy="94" rx="3.2" ry="5" fill="url(#waxGold)" />
         </g>
 
         {/* Right half of the wax blob */}
@@ -143,7 +148,7 @@ export default function WaxSeal({
             opacity="0.5"
             transform="translate(50 50) scale(0.8) translate(-50 -50)"
           />
-          <circle cx="64" cy="94" r="2.7" fill="url(#waxGold)" />
+          <ellipse cx="64" cy="95" rx="2.6" ry="4.2" fill="url(#waxGold)" />
         </g>
 
         {/* Specular sheen — vanishes as the seal splits. */}
@@ -217,7 +222,7 @@ export default function WaxSeal({
             fill="#7A5A1E"
             opacity="0.55"
           >
-            {wedding.couple.initials}
+            {sealText}
           </text>
           <text
             x="50"
@@ -228,7 +233,7 @@ export default function WaxSeal({
             fontWeight="600"
             fill="#FFF7E0"
           >
-            {wedding.couple.initials}
+            {sealText}
           </text>
         </g>
       </g>

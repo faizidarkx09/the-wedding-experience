@@ -37,6 +37,7 @@ export const metadata: Metadata = {
     template: `%s — ${wedding.couple.names}`,
   },
   description: siteDescription,
+  icons: { icon: "/favicon.svg" },
   keywords: [
     "Maher and Elara",
     "wedding",

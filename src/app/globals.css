@@ -1,0 +1,214 @@
+@import "tailwindcss";
+
+@theme {
+  /* Palette — THE WEDDING EXPERIENCE (do not change these values). */
+  --color-ivory: #f8f5ef;
+  --color-cream: #efe9de;
+  --color-ink: #24221f;
+  --color-stone: #77716a;
+  --color-gold: #b69a70;
+  --color-sage: #a5aa95;
+  --color-paper: #fffefc;
+  /* Derived tints of the palette gold — hover / focus states only. */
+  --color-gold-soft: #d9c29a;
+  --color-gold-deep: #96794f;
+
+  --font-display: var(--font-cormorant), "Cormorant Garamond", Georgia,
+    "Times New Roman", serif;
+  --font-body: var(--font-manrope), Manrope, ui-sans-serif, system-ui,
+    -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-dm-mono), "DM Mono", ui-monospace, "SF Mono",
+    Menlo, monospace;
+}
+
+/* ------------------------------------------------------------------ */
+/* Base                                                                */
+/* ------------------------------------------------------------------ */
+
+html {
+  scroll-behavior: smooth;
+  /* Anchor targets (nav links, skip link) must clear the fixed nav. */
+  scroll-padding-top: 5.5rem;
+  -webkit-text-size-adjust: 100%;
+}
+
+html,
+body {
+  /* Safety net only — sections/components must not create overflow
+     at source. `hidden` is the fallback; `clip` wins where supported
+     (unlike `hidden`, it does not create a scroll container). */
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+
+body {
+  background: var(--color-ivory);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  /* Long unbroken strings (URLs, emails) must wrap instead of
+     forcing horizontal overflow on a 360px viewport. */
+  overflow-wrap: break-word;
+}
+
+@layer base {
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+    line-height: 1.1;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  /* Media never exceeds its container. `height: auto` is deliberately
+     NOT set here: next/image `fill` images size via inline styles. */
+  img,
+  video,
+  iframe {
+    max-width: 100%;
+  }
+
+  /* Anchor targets keep clear of the fixed nav even when reached
+     without Lenis (e.g. native fallback scroll, skip link). */
+  section[id] {
+    scroll-margin-top: 5rem;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Selection, scrollbar, focus                                        */
+/* ------------------------------------------------------------------ */
+
+::selection {
+  background: var(--color-gold);
+  color: var(--color-paper);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Slim, on-palette scrollbar (Firefox + WebKit). */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-gold) transparent;
+}
+::-webkit-scrollbar {
+  width: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-ivory);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-gold);
+  border-radius: 999px;
+  border: 2px solid var(--color-ivory);
+}
+
+/* ------------------------------------------------------------------ */
+/* Shared editorial helpers                                            */
+/* ------------------------------------------------------------------ */
+
+/* Editorial label style used across sections. */
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.35em;
+  text-transform: uppercase;
+  color: var(--color-gold);
+}
+
+/* Thin gold rule with a centre diamond. */
+.rule-ornament {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  justify-content: center;
+  color: var(--color-gold);
+}
+.rule-ornament::before,
+.rule-ornament::after {
+  content: "";
+  height: 1px;
+  width: 3.5rem;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+/* Film grain overlay — subtle SVG turbulence, pointer-events none.
+   The host must be positioned; this keeps the utility self-contained. */
+.grain {
+  position: relative;
+}
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+}
+
+/* Countdown flip card. */
+.flip-card {
+  perspective: 600px;
+}
+.flip-inner {
+  transform-style: preserve-3d;
+  transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.flip-card.flipped .flip-inner {
+  transform: rotateX(-180deg);
+}
+
+/* Gallery masonry spans. */
+.gallery-tall {
+  grid-row: span 2;
+}
+.gallery-wide {
+  grid-column: span 2;
+}
+
+@media (max-width: 640px) {
+  .gallery-wide {
+    grid-column: span 1;
+  }
+}
+
+/* Scrollbar for the lightbox caption strip. */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Reduced motion — everything still, instantly.                       */
+/* ------------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

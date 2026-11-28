@@ -6,7 +6,6 @@ import { Volume2, VolumeX, X } from "lucide-react";
 import { gsap, registerGsap } from "@/animations/gsap";
 import { wedding } from "@/config/wedding";
 import WaxSeal from "./WaxSeal";
-import FloralSprig from "./atmosphere/FloralSprig";
 import { playChime, playRustle, playSwell } from "./sound";
 import { prefersReducedMotion, webglAvailable, type OpenPhase } from "./openingPhase";
 import OpeningAtmosphere from "./atmosphere/OpeningAtmosphere";
@@ -72,99 +71,13 @@ const Envelope3DScene = Envelope3D as unknown as ComponentType<{
 // Sound lives in ./sound (playChime / playRustle / playSwell) — imported
 // above. All three play only after the tap, and only if unmuted.
 
-// ------------------------------------------------------------------
-// FlapPalmette — DOM mirror of the 3D face's ornate palmette motif
-// (see three/textures.ts drawPalmette): five curved fronds with
-// paired leaflets, scroll volutes at the base, a bud at the top and
-// berries tucked between the fronds. ViewBox 0 0 160 104, origin at
-// the flap apex (80, 100); fronds rise toward the top edge. Visuals
-// only — no refs, no state, no animation.
-// ------------------------------------------------------------------
+// SEAL ROUND-3 (2026-11-28, Lane 1): the flap palmette is GONE —
+// deleted entirely, not shrunk or faded. The user called the gold
+// fern frond above the seal a weed and said NO fern/weed element:
+// the flap now carries only its gold fold lines, and the pocket
+// corners carry no sprigs either. The monogram sprig above was
+// removed in the same round for the same reason.
 
-/** One pointed leaflet, base at the origin, tip pointing up (-y). */
-const PALMETTE_LEAFLET_D =
-  "M0 0 C 3.5 -4, 4 -9, 0 -14 C -4 -9, -3.5 -4, 0 0 Z";
-
-function FlapPalmette({ fill, stroke }: { fill: string; stroke: string }): React.JSX.Element {
-  // [x, y, rotation, scale] — leaflet pairs along each frond, plus a
-  // terminal leaflet at each frond tip.
-  const leaflets: Array<[number, number, number, number]> = [
-    // Centre frond.
-    [80, 84, -38, 1],
-    [80, 84, 38, 1],
-    [80, 66, -38, 1],
-    [80, 66, 38, 1],
-    [80, 48, -38, 0.95],
-    [80, 48, 38, 0.95],
-    [80, 32, -36, 0.9],
-    [80, 32, 36, 0.9],
-    [80, 20, 0, 1.2],
-    // Inner-right frond.
-    [86, 84, -52, 1],
-    [86, 84, 18, 1],
-    [93, 66, -55, 1],
-    [93, 66, 15, 1],
-    [99, 48, -58, 0.95],
-    [99, 48, 12, 0.95],
-    [102, 32, -14, 1.15],
-    // Inner-left frond (mirror of inner-right).
-    [74, 84, -18, 1],
-    [74, 84, 52, 1],
-    [67, 66, -15, 1],
-    [67, 66, 55, 1],
-    [61, 48, -12, 0.95],
-    [61, 48, 58, 0.95],
-    [58, 32, 14, 1.15],
-    // Outer-right frond.
-    [92, 88, -72, 1],
-    [92, 88, -8, 1],
-    [105, 73, -75, 1],
-    [105, 73, -12, 1],
-    [117, 58, -78, 0.95],
-    [117, 58, -16, 0.95],
-    [126, 44, -40, 1.1],
-    // Outer-left frond (mirror of outer-right).
-    [68, 88, 8, 1],
-    [68, 88, 72, 1],
-    [55, 73, 12, 1],
-    [55, 73, 75, 1],
-    [43, 58, 16, 0.95],
-    [43, 58, 78, 0.95],
-    [34, 44, 40, 1.1],
-  ];
-  return (
-    <g strokeLinecap="round" strokeLinejoin="round">
-      {/* Curved frond stems + base scroll volutes. */}
-      <g fill="none" stroke={stroke} strokeWidth="1.6">
-        <path d="M80 100 C 79 76, 81 50, 80 22" />
-        <path d="M80 100 C 90 80, 98 58, 102 34" />
-        <path d="M80 100 C 70 80, 62 58, 58 34" />
-        <path d="M80 100 C 96 84, 114 66, 126 44" />
-        <path d="M80 100 C 64 84, 46 66, 34 44" />
-        <path d="M66 97 C 56 96, 50 88, 54 81 C 57 76, 65 76, 66 82 C 67 86, 62 88, 60 85" />
-        <path d="M94 97 C 104 96, 110 88, 106 81 C 103 76, 95 76, 94 82 C 93 86, 98 88, 100 85" />
-      </g>
-      {/* Paired leaflets along the fronds. */}
-      <g fill={fill} stroke={stroke} strokeWidth="1.1">
-        {leaflets.map(([x, y, r, s], i) => (
-          <path
-            key={i}
-            d={PALMETTE_LEAFLET_D}
-            transform={`translate(${x} ${y}) rotate(${r}) scale(${s})`}
-          />
-        ))}
-      </g>
-      {/* Berries tucked between the fronds + the top bud. */}
-      <g fill={stroke} stroke="none">
-        <circle cx="63" cy="78" r="2.2" />
-        <circle cx="97" cy="78" r="2.2" />
-        <circle cx="53" cy="62" r="1.9" />
-        <circle cx="107" cy="62" r="1.9" />
-        <circle cx="80" cy="9" r="2.2" />
-      </g>
-    </g>
-  );
-}
 
 export default function InvitationOpening({ onComplete }: { onComplete: () => void }) {
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -197,6 +110,11 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
    * the overlay traps the guest. This timer guarantees fadeWhenReady
    * is called 5s after the tap no matter what the timeline does. */
   const safetyTimerRef = useRef<number | null>(null);
+  /** Wall-clock phase timers for the WebGL path (Seal Round-3): the
+   * setTimeout ids that advance the shared phase (seal-breaking →
+   * … → expanding) at real time. Cleared by finish()/skip()/unmount
+   * so a skipped or finished ceremony never advances a phase late. */
+  const phaseTimersRef = useRef<number[]>([]);
   const [seal, setSeal] = useState<"intact" | "breaking" | "broken">("intact");
   const [opening, setOpening] = useState(false);
   /** Shared ceremony phase — drives <Envelope3DScene phase={phase} />
@@ -302,6 +220,8 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
       window.clearTimeout(fadeTimerRef.current);
       fadeTimerRef.current = null;
     }
+    phaseTimersRef.current.forEach((id) => window.clearTimeout(id));
+    phaseTimersRef.current = [];
     onCompleteRef.current();
   }, [stopFloat]);
 
@@ -317,10 +237,10 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
    * overlay dissolved. Safety net: if the scene never reports (e.g.
    * the WebGL context is lost mid-ceremony) the overlay still
    * dissolves 5s after the tap — the guest is never trapped on the
-   * opening. Two independent triggers reach this function: the
-   * timeline calls it at 2.55s (then it polls every 100ms), and the
-   * tap-time wall-clock safety timer calls it at 5s even if GSAP
-   * ticks starve and the timeline never gets there (Lane 2b
+   * opening. Two independent triggers reach this function: a
+   * wall-clock timer calls it at 2.55s (then it polls every 100ms),
+   * and the tap-time wall-clock safety timer calls it at 5s even if
+   * GSAP ticks starve and the timeline never gets there (Lane 2b
    * hardening). Single-fire via fadeStartedRef; Skip cancels it.
    */
   const fadeWhenReady = useCallback(() => {
@@ -409,24 +329,39 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
     tl.to(ctaRef.current, { opacity: 0, duration: 0.3 }, 0);
 
     if (useWebGL) {
-      // WebGL path: the timeline is the clock — it advances the shared
-      // phase at the same time points the DOM timeline used, and the
-      // R3F scene animates seal / flap / card from the phase. The
-      // overlay fade is NOT on this clock: fadeWhenReady (at 2.55s)
-      // waits until the scene has actually rendered the card fully
-      // risen + expanded, so the card can never vanish mid-ceremony.
-      tl.add(() => setPhase("seal-breaking"), 0.1)
-        .add(() => setPhase("seal-broken"), 0.45)
-        .add(() => {
-          setPhase("flap-open");
-          if (!mutedRef.current) playRustle();
-        }, 0.6)
-        .add(() => {
-          setPhase("card-rising");
-          if (!mutedRef.current) playSwell();
-        }, 1.35)
-        .add(() => setPhase("expanding"), 2.3)
-        .add(fadeWhenReady, 2.55);
+      // WebGL path, SEAL ROUND-3: the phases advance on WALL CLOCK
+      // (setTimeout), never on the GSAP timeline. On a slow /
+      // software-rendered device the GSAP ticker starves (rAF at
+      // ~1fps, lagSmoothing discards the gaps), so the old tl.add
+      // callbacks fired at a fraction of wall speed — the phases
+      // lagged far behind while the 5s wall-clock safety faded the
+      // overlay mid-ceremony. Wall-clock timers advance the phases at
+      // real time; the R3F poses are already wall-clock functions of
+      // the phase stamps, so a late frame lands on the correct pose.
+      // The overlay fade is still gated on onRevealReady: the 2.55s
+      // timer below calls fadeWhenReady, which polls until the scene
+      // has actually rendered the card fully risen + expanded, with
+      // the 5s safety as backstop. The timeline above carries only
+      // the CTA fade; its onComplete is a DOM-path no-op here.
+      const at = (ms: number, fn: () => void) => {
+        phaseTimersRef.current.push(window.setTimeout(fn, ms));
+      };
+      at(100, () => setPhase("seal-breaking"));
+      at(450, () => setPhase("seal-broken"));
+      at(600, () => {
+        setPhase("flap-open");
+        if (!mutedRef.current) playRustle();
+      });
+      at(1350, () => {
+        setPhase("card-rising");
+        if (!mutedRef.current) playSwell();
+      });
+      // Hold the risen card a full beat before expanding: the card is
+      // whole + readable from rise-end (~2.35s) until the expand
+      // starts (3.40s), then settles centred (expand ends ~4.10s)
+      // and the gated fade follows — the same hold as the DOM path.
+      at(3400, () => setPhase("expanding"));
+      at(2550, fadeWhenReady);
       return;
     }
 
@@ -471,9 +406,11 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
       // ends ~6% ABOVE the envelope top — the whole card is clear of
       // the pocket before it expands. The old -64 left ~40% still
       // behind the pocket. Hold at full opacity (rise ends 2.50,
-      // envelope fade starts 3.00), then expand + dissolve together
-      // with the overlay (overlay fade 3.30, not 2.55) so the card is
-      // never half-inside when fading.
+      // expand starts 3.40 — the whole card sits readable for ~0.9s
+      // before it grows), then expand + dissolve together with the
+      // overlay (envelope fade 3.80, overlay fade 4.20, timeline ends
+      // 4.90, inside the 5s safety) so the card is never half-inside
+      // when fading.
       .add(() => {
         if (!mutedRef.current) playSwell();
         if (letterRef.current) gsap.set(letterRef.current, { zIndex: 50 });
@@ -484,10 +421,10 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
       .to(
         letterRef.current,
         { scale: 1.35, duration: 0.7, ease: "power2.in" },
-        2.85,
+        3.4,
       )
-      .to(envelopeRef.current, { opacity: 0, y: 30, scale: 0.94, duration: 0.7 }, 3.0)
-      .to(overlayRef.current, { opacity: 0, duration: 0.7, ease: "power2.inOut" }, 3.3);
+      .to(envelopeRef.current, { opacity: 0, y: 30, scale: 0.94, duration: 0.7 }, 3.8)
+      .to(overlayRef.current, { opacity: 0, duration: 0.7, ease: "power2.inOut" }, 4.2);
   }, [finish, stopFloat, useWebGL, fadeWhenReady]);
 
   const skip = useCallback(() => {
@@ -505,6 +442,8 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
       window.clearTimeout(safetyTimerRef.current);
       safetyTimerRef.current = null;
     }
+    phaseTimersRef.current.forEach((id) => window.clearTimeout(id));
+    phaseTimersRef.current = [];
     // Interrupt mid-ceremony: the R3F scene jumps straight to its end
     // state; the DOM fallback never leaves "idle".
     if (useWebGL) setPhase("done");
@@ -537,6 +476,8 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
       floatRef.current?.kill();
       if (fadeTimerRef.current !== null) window.clearTimeout(fadeTimerRef.current);
       if (safetyTimerRef.current !== null) window.clearTimeout(safetyTimerRef.current);
+      phaseTimersRef.current.forEach((id) => window.clearTimeout(id));
+      phaseTimersRef.current = [];
     };
   }, []);
 
@@ -559,7 +500,9 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
           scroll instead of clipping the top; pb-24 keeps content clear of
           the absolute Skip / Sound controls at the bottom. */}
       <div className="relative z-10 m-auto flex w-full max-w-xl flex-col items-center pb-24 pt-6 sm:pt-8 lg:max-w-2xl lg:pt-10">
-        {/* Monogram mark — thin gold ring + delicate floral sprig. */}
+        {/* Monogram mark — thin gold ring only (SEAL ROUND-3: the
+            delicate floral sprig that hung off the ring's top-right
+            read as foliage, so it was removed entirely). */}
         <h1
           data-open-anim
           className="monogram-ring relative mt-1 h-24 w-24 sm:h-28 sm:w-28"
@@ -567,23 +510,6 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
           <span className="font-display text-[1.75rem] font-medium leading-none tracking-wide text-gold-deep sm:text-[2rem]">
             {wedding.couple.monogram}
           </span>
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 40 56"
-            className="pointer-events-none absolute -right-2 -top-3 h-14 w-10 text-gold"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1"
-            strokeLinecap="round"
-          >
-            <path d="M20 54C20 40 19 28 13 14" />
-            <path d="M19 46c7-2 11-8 11-14-6 1-10 7-11 14Z" />
-            <path d="M19 34c-6-2-10-7-10-13 6 1 9 6 10 13Z" />
-            <path d="M17 24c5-3 8-8 8-13-5 1-8 6-8 13Z" />
-            <circle cx="13" cy="12" r="1.4" fill="currentColor" stroke="none" />
-            <circle cx="26" cy="20" r="1.2" fill="currentColor" stroke="none" />
-            <circle cx="9" cy="30" r="1.2" fill="currentColor" stroke="none" />
-          </svg>
         </h1>
         {/* Eyebrow flanked by hairline rules. */}
         <p data-open-anim className="mt-5 flex items-center justify-center gap-3 text-center">
@@ -656,22 +582,16 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
               </span>
 
               {/* Front pocket — the V-cut panel the card slides out from behind.
-                  Corner sprigs (same thin-line gold motif as the 3D face
-                  texture) rise from the pocket's lower corners — large
-                  and clearly visible, not delicate. */}
+                  SEAL ROUND-3: the corner sprigs that rose from the
+                  pocket's lower corners read as weeds, so they were
+                  removed entirely — the pocket is now plain. */}
               <span
                 aria-hidden="true"
                 className="absolute inset-0 z-20 rounded-md bg-[#E7DECB]"
                 style={{
                   clipPath: "polygon(0 0, 50% 52%, 100% 0, 100% 100%, 0 100%)",
                 }}
-              >
-                <FloralSprig className="absolute bottom-[3%] left-[4%] h-[58%] w-auto opacity-90" />
-                <FloralSprig
-                  flip
-                  className="absolute bottom-[3%] right-[4%] h-[58%] w-auto opacity-90"
-                />
-              </span>
+              />
               <span
                 aria-hidden="true"
                 className="absolute inset-0 z-20 rounded-md border border-gold/25"
@@ -680,10 +600,10 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
                 }}
               />
 
-              {/* Flap — rotates open around its top edge. The palmette
-                  centrepiece + gold fold lines live INSIDE the flap so
-                  they rotate with it; the double-stroke (pale highlight
-                  offset over gold) mimics the 3D face's emboss. */}
+              {/* Flap — rotates open around its top edge. The gold fold
+                  lines live INSIDE the flap so they rotate with it.
+                  SEAL ROUND-3: the central palmette is deleted — no
+                  fern/frond shape above the seal at all. */}
               <span
                 ref={flapRef}
                 aria-hidden="true"
@@ -710,23 +630,6 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
                     <line x1="0" y1="0" x2="50" y2="56" />
                     <line x1="100" y1="0" x2="50" y2="56" />
                   </g>
-                </svg>
-                {/* Central palmette — ORNATE fan mirroring the 3D face
-                    motif: five curved fronds (centre + two mirrored
-                    pairs) with paired leaflets, scroll volutes at the
-                    base, a bud at the top and berries tucked between
-                    the fronds. Origin at the flap apex (80, 100);
-                    fronds reach up toward the top edge and out across
-                    the flap. Rendered twice — a pale highlight offset
-                    under the gold — so it reads embossed at 390px. */}
-                <svg
-                  viewBox="0 0 160 104"
-                  className="absolute left-1/2 top-[4%] w-[25%] -translate-x-1/2 opacity-60"
-                >
-                  <g transform="translate(1.5 1.8)" opacity="0.5">
-                    <FlapPalmette fill="#fffdf6" stroke="#fffdf6" />
-                  </g>
-                  <FlapPalmette fill="#dcc79c" stroke="#a98548" />
                 </svg>
               </span>
 

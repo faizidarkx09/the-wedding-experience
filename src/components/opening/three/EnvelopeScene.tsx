@@ -115,7 +115,7 @@ export function EnvelopeScene({
   const onRevealReadyRef = useRef(onRevealReady);
   onRevealReadyRef.current = onRevealReady;
   const revealFiredRef = useRef(false);
-  const { viewport, size, invalidate, gl, scene } = useThree();
+  const { viewport, size, invalidate, gl, scene, camera } = useThree();
   const invalidateRef = useRef(invalidate);
   invalidateRef.current = invalidate;
 
@@ -393,15 +393,44 @@ export function EnvelopeScene({
       // is <1% of apparent size, invisible. The flap gate keeps a
       // skip (all stages stamped at once) from flashing the card over
       // the still-closed flap while the overlay fades.
+      //
+      // SEAL ROUND-3 — the card NEVER leaves the frame (user verdict
+      // 2026-11-28 07:54 PKT, on his phone: "card upar chala jata ha,
+      // kuch nazar nahi ata"). Root cause, proven by frustum
+      // projection (camera [0, 0.15, 6.4], fov 40, fitScale 2.306):
+      // the old rise lifted the card centre to local y 1.56 (world
+      // 3.60) while the visible top at the card's depth is ~2.16 —
+      // "MAHER & ELARA" sat at NDC y +1.89, the whole card off-screen
+      // from rise-end on; the old expand (z 1.05, scale 1.5) then
+      // magnified it to 2.1x the viewport, so the only visible patch
+      // was blank cream. The envelope already fills 99% of the canvas
+      // height, so NO up-rise can ever fit whole: the card still
+      // rises +1.5, but the CAMERA follows it — dolly back + tilt up
+      // to the card's centre — so the rise stays framed, whole and
+      // readable at every step (projection-verified: worst |NDC|
+      // <= 0.94, text <= 0.56, across rise 0→1 and expand 0→1). The
+      // centre eases back down during the expand so the finished card
+      // sits centred in the frame (scale 1.08, z 0.65 — the old 1.5 /
+      // 1.05 threw it 2.1x past the frame). At rest (riseP =
+      // expandP = 0) the camera is exactly the Canvas default (z 6.4,
+      // looking at the origin), so the rest framing is unchanged.
       const cardOut = idx >= 4 && flapP >= 0.85;
       cardRef.current.visible = cardOut;
-      cardRef.current.position.y = CARD_REST_Y + 1.5 * riseP;
+      cardRef.current.position.y = CARD_REST_Y + 1.5 * riseP - 0.36 * expandP;
       cardRef.current.position.z = cardOut
-        ? 0.05 + 0.3 * riseP + 0.7 * expandP
+        ? 0.05 + 0.3 * riseP + 0.3 * expandP
         : CARD_REST_Z;
       cardRef.current.rotation.x = 0.14 * riseP;
-      cardRef.current.scale.setScalar(1 + 0.5 * expandP);
+      cardRef.current.scale.setScalar(1 + 0.08 * expandP);
     }
+
+    // Camera follows the rising card (same eased progress as the poses
+    // above): dolly back + tilt up to the card's centre while it
+    // rises, ease back down as it settles centred. Driven by riseP /
+    // expandP, so a late frame lands on the correct framing for its
+    // wall time, exactly like the poses.
+    camera.position.z = 6.4 + 1.2 * riseP + 0.6 * expandP;
+    camera.lookAt(0, 3.45 * riseP - 0.68 * expandP, 0);
 
     // The card is FULLY revealed on this rendered frame: risen out of
     // the envelope and finished expanding toward the viewer. Tell the
@@ -609,9 +638,10 @@ export function EnvelopeScene({
         </group>
 
         {/* Front pocket (bottom flap) + thin gold trim along its V edge.
-            The face texture carries the gold trim, fold lines, palmette
-            and corner sprigs in colour, with a high-contrast bump map
-            for real relief under the raking light. */}
+            The face texture carries the gold trim and fold lines in
+            colour, with a high-contrast bump map for real relief
+            under the raking light. (SEAL ROUND-3: palmette + corner
+            sprigs removed from the face texture — no fern/weed.) */}
         <mesh geometry={pocketGeo} position={[0, 0, 0.02]}>
           <meshStandardMaterial
             color={POCKET}
@@ -650,7 +680,11 @@ export function EnvelopeScene({
             0.74 wide matches the old blob's ~0.74 diameter, i.e.
             ~23% of the 3.2-wide envelope. UNLIT (MeshBasicMaterial,
             toneMapped={false}): the PNG already carries its own baked
-            shading and the engraved dark monogram (#8a6d2f) — a lit
+            shading and the engraved dark monogram (#4a3410, Noto Serif
+            Display Black 185pt + stroke, Seal Round 3 — the Round-2
+            #8a6d2f Bold bake measured only 1.65:1 against the gold
+            centre and read faint at 390px on both paths; the new face
+            is 3.96:1) — a lit
             MeshStandardMaterial under the ambient 0.8 + key 2.0 +
             env map washed the monogram pale champagne-on-gold and
             unreadable at 390px (Seal Round 2). Unlit + untone-mapped

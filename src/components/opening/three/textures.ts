@@ -19,8 +19,9 @@ export type EnvelopeTextures = {
   paperBumpFlap: THREE.CanvasTexture;
   /** Bump map fitted to the front-pocket UVs (shape coords). */
   paperBumpPocket: THREE.CanvasTexture;
-  /** Envelope face colour map: warm champagne + gold trim, palmette,
-      corner sprigs and gold fold lines, sRGB. */
+  /** Envelope face colour map: warm champagne + gold trim and gold
+      fold lines, sRGB. (SEAL ROUND-3: palmette + corner sprigs
+      removed — no fern/weed element on the envelope face.) */
   faceColor: THREE.CanvasTexture;
   /** Envelope face bump map: high-contrast ridges/grooves, linear. */
   faceBump: THREE.CanvasTexture;
@@ -150,152 +151,11 @@ function drawSprig(
   ctx.restore();
 }
 
-/** One pointed leaf, base at the origin, tip pointing up (-y). */
-function drawLeaf(
-  ctx: CanvasRenderingContext2D,
-  len: number,
-  wid: number,
-  fill: string,
-  stroke: string,
-): void {
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.bezierCurveTo(wid, -len * 0.35, wid * 0.7, -len * 0.75, 0, -len);
-  ctx.bezierCurveTo(-wid * 0.7, -len * 0.75, -wid, -len * 0.35, 0, 0);
-  ctx.fillStyle = fill;
-  ctx.fill();
-  // Centre vein.
-  ctx.strokeStyle = stroke;
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(0, -3);
-  ctx.lineTo(0, -len + 3);
-  ctx.stroke();
-}
-
-/**
- * One feathery frond: a curved stem with paired leaflets shrinking
- * toward the tip, plus a terminal leaf. `angle` is the lean from
- * vertical (radians, + = right); the stem bends outward as it rises.
- */
-function drawFrond(
-  ctx: CanvasRenderingContext2D,
-  angle: number,
-  len: number,
-  leaflets: number,
-  fill: string,
-  stroke: string,
-): void {
-  ctx.save();
-  ctx.rotate(angle);
-  // Curved stem: control point bows outward (+x) as it rises.
-  const cx = len * 0.22;
-  const cy = -len * 0.55;
-  const tipX = len * 0.14;
-  const tipY = -len;
-  ctx.strokeStyle = stroke;
-  ctx.lineWidth = 2.5;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.quadraticCurveTo(cx, cy, tipX, tipY);
-  ctx.stroke();
-  // Leaflet pairs sampled along the quadratic stem.
-  for (let i = 0; i < leaflets; i++) {
-    const t = 0.22 + (0.68 * i) / Math.max(1, leaflets - 1);
-    const mt = 1 - t;
-    const px = mt * mt * 0 + 2 * mt * t * cx + t * t * tipX;
-    const py = mt * mt * 0 + 2 * mt * t * cy + t * t * tipY;
-    // Tangent angle of the stem at t.
-    const dx = 2 * mt * (cx - 0) + 2 * t * (tipX - cx);
-    const dy = 2 * mt * (cy - 0) + 2 * t * (tipY - cy);
-    const tang = Math.atan2(dy, dx) + Math.PI / 2; // stem "up" direction
-    const size = len * 0.24 * (1 - t * 0.45);
-    for (const side of [-1, 1]) {
-      ctx.save();
-      ctx.translate(px, py);
-      ctx.rotate(tang + side * 0.95);
-      drawLeaf(ctx, size, size * 0.42, fill, stroke);
-      ctx.restore();
-    }
-  }
-  // Terminal leaf at the tip, pointing along the stem.
-  const tdx = 2 * (tipX - cx);
-  const tdy = 2 * (tipY - cy);
-  ctx.save();
-  ctx.translate(tipX, tipY);
-  ctx.rotate(Math.atan2(tdy, tdx) + Math.PI / 2);
-  drawLeaf(ctx, len * 0.22, len * 0.09, fill, stroke);
-  ctx.restore();
-  ctx.restore();
-}
-
-/**
- * Central palmette motif (like the reference's flap emboss): an ORNATE
- * symmetric fan — a central stem with five layered, feathery fronds
- * (curved bezier stems, paired leaflets each), mirrored left/right,
- * small scroll curls at the base and a bud at the top. No straight rays.
- * The fan is WIDE rather than tall (outer fronds lean out at 1.3 rad)
- * and `squashY` (< 1) shortens it vertically, so the motif stays a
- * small, fine emboss above the seal instead of a weed sprouting
- * out of it.
- */
-function drawPalmette(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  scale: number,
-  stroke: string,
-  fill: string,
-  squashY = 1,
-): void {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale * squashY);
-  ctx.strokeStyle = stroke;
-  ctx.fillStyle = fill;
-  ctx.lineWidth = 2;
-  ctx.lineCap = "round";
-  // Base scroll curls (volutes) left + right, spread wide.
-  for (const s of [-1, 1]) {
-    ctx.beginPath();
-    ctx.arc(s * 36, -10, 13, 0, Math.PI * 1.6);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(s * 36, -10, 6, 0, Math.PI * 1.4);
-    ctx.stroke();
-  }
-  // Central stem.
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(0, 8);
-  ctx.quadraticCurveTo(2, -52, 0, -108);
-  ctx.stroke();
-  // Five fronds: centre + two mirrored pairs, wide-leaning outward.
-  // Leaflet counts kept low (6/5/4) so the fan reads delicate.
-  drawFrond(ctx, 0, 108, 6, fill, stroke);
-  drawFrond(ctx, 0.7, 100, 5, fill, stroke);
-  drawFrond(ctx, -0.7, 100, 5, fill, stroke);
-  drawFrond(ctx, 1.3, 80, 4, fill, stroke);
-  drawFrond(ctx, -1.3, 80, 4, fill, stroke);
-  // Top bud.
-  ctx.save();
-  ctx.translate(0, -112);
-  drawLeaf(ctx, 20, 8, fill, stroke);
-  ctx.restore();
-  // Berries tucked between the fronds at the base.
-  for (const [bx, by] of [
-    [-20, -24],
-    [20, -24],
-    [-32, -42],
-    [32, -42],
-  ] as Array<[number, number]>) {
-    ctx.beginPath();
-    ctx.arc(bx, by, 2.8, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-}
+// SEAL ROUND-3 (Lane 1): drawPalmette + its helpers drawFrond /
+// drawLeaf were deleted entirely with the motif — the user called
+// the gold fern above the seal a weed and said NO fern/weed element.
+// drawSprig stays: it is still used by the invitation CARD face
+// (buildCardFace corner sprigs), which is not the envelope face.
 
 function buildPaperColor(): THREE.CanvasTexture {
   const { canvas, ctx } = makeCanvas(256, 256);
@@ -326,26 +186,23 @@ function buildPaperBump(): THREE.CanvasTexture {
   ctx.strokeStyle = "#8e8e8e";
   ctx.lineWidth = 1;
   ctx.strokeRect(22, 22, 512 - 44, 320 - 44);
-  // Corner sprigs (raised, light grey) + central palmette (small and
-  // fine — a subtle embossed motif, never a weed above the seal).
-  drawSprig(ctx, 64, 296, 0.85, false, "#c2c2c2", "#d8d8d8");
-  drawSprig(ctx, 448, 296, 0.85, true, "#c2c2c2", "#d8d8d8");
-  drawPalmette(ctx, 256, 132, 0.6, "#b0b0b0", "#d8d8d8");
+  // SEAL ROUND-3 (Lane 1): the corner sprigs + central palmette that
+  // used to be embossed here are deleted — the user called the fern
+  // above the seal a weed. Plain grain + double border only.
   return toTexture(canvas, false);
 }
 
 /**
- * The envelope face: gold edge trim, gold fold lines along the pocket V,
- * a central palmette and corner sprigs — drawn once in colour (gold line
- * art on warm champagne, so the motifs read even in flat frontal light)
- * and once as a high-contrast bump map (near-white ridges + dark grooves
- * on mid-grey, so raking light catches real relief). Canvas 1024×640
+ * The envelope face: gold edge trim + gold fold lines along the
+ * pocket V — drawn once in colour (gold line art on warm champagne,
+ * so the motifs read even in flat frontal light) and once as a
+ * high-contrast bump map (near-white ridges + dark grooves on
+ * mid-grey, so raking light catches real relief). Canvas 1024×640
  * matches the 3.2×2.0 envelope aspect; `fitted()` maps it onto the
- * flap/pocket shape UVs. Layout in canvas px (y down): palmette origin
- * (512, 225), drawn small and fine (scale 1.6, squashY 0.62) so it
- * spans ~27% of the envelope width and its base clears the seal;
- * sprigs at (118/906, 584), scale 2.0, land on the pocket's lower
- * corners; the V apex (512, 333) is the pocket fold.
+ * flap/pocket shape UVs. Layout in canvas px (y down): the V apex
+ * (512, 333) is the pocket fold. SEAL ROUND-3: the central palmette
+ * + corner sprigs that used to sit here are deleted — no fern/weed
+ * element on the envelope face at all.
  */
 function drawEnvelopeFace(
   ctx: CanvasRenderingContext2D,
@@ -355,10 +212,6 @@ function drawEnvelopeFace(
   const H = 640;
   const trim = mode === "color" ? "#a98548" : "#e8e8e8";
   const trimSoft = mode === "color" ? "#c9a86a" : "#d8d8d8";
-  // D3: deeper gold line-work so motifs stay legible on the lighter
-  // ivory paper; bump keeps near-white ridges on mid-grey.
-  const motifStroke = mode === "color" ? "#a07c3e" : "#4d4d4d";
-  const motifFill = mode === "color" ? "#c9a86a" : "#f0f0f0";
 
   if (mode === "bump") {
     // Dark grooves first, light ridges on top — the offset pair is what
@@ -385,14 +238,9 @@ function drawEnvelopeFace(
   ctx.moveTo(998, 26);
   ctx.lineTo(512, 333);
   ctx.stroke();
-  // Central palmette (sits on the flap, fully clear of the seal) +
-  // corner sprigs (on the pocket, larger so they read at 390px).
-  // Palmette is SMALL and fine now (was scale 2.3 — it read as a
-  // weed sprouting out of the seal): scale 1.6, squashY 0.62, origin
-  // raised to y 225 so its base clears the seal's top edge.
-  drawPalmette(ctx, 512, 225, 1.6, motifStroke, motifFill, 0.62);
-  drawSprig(ctx, 118, 584, 2.0, false, motifStroke, motifFill);
-  drawSprig(ctx, 906, 584, 2.0, true, motifStroke, motifFill);
+  // SEAL ROUND-3 (Lane 1): the central palmette + corner sprigs that
+  // used to sit on the flap/pocket are deleted — no fern/weed element
+  // above the seal or on the pocket corners. Trim + fold lines only.
 }
 
 function buildEnvelopeFaceColor(): THREE.CanvasTexture {

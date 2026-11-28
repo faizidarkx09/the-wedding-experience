@@ -7,3 +7,8 @@ dist
 .env*.local
 data/rsvps.json
 .DS_Store
+# Local QA scratch: headless-Chrome profiles + screenshots. The profile
+# dirs contain a SingletonSocket symlink Tailwind v4's content scanner
+# tries to read, which fails the production build (ENXIO).
+.tmp-chrome-*
+.tmp-cast/

@@ -255,7 +255,7 @@ body {
 }
 
 /* ------------------------------------------------------------------ */
-/* Opening atmosphere (LANE 3) — procedural only, no images.           */
+/* Opening atmosphere (LANE 3 procedural + LANE 4 photographic).       */
 /* Used by src/components/opening/atmosphere/OpeningAtmosphere.        */
 /* ------------------------------------------------------------------ */
 
@@ -328,6 +328,88 @@ body {
         rgba(232, 205, 165, 0) 70%
       );
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Opening atmosphere — photographic layers (LANE 4).                  */
+/* AI-generated images in OpeningAtmosphere; the reference PNG is      */
+/* never used in the site. These classes only melt the photos into    */
+/* the page: a soft ivory veil over the backdrop, and radial masks    */
+/* that fade the floral/filigree edges into ivory. No blur or glow.   */
+/* ------------------------------------------------------------------ */
+
+/* Ivory veil over the photographic backdrop — strongest at the top
+   (behind the monogram + headings) and at the bottom (behind the
+   CTA), lightest across the middle so the envelope keeps its
+   photographic depth. POLISH (Lane 4b): the mid-envelope stop is
+   0.12, not 0.08 — a touch more ivory behind the envelope so the
+   cream envelope separates from the bright arch behind it, while
+   the arches still read through; the 68% stop is 0.18 for the same
+   reason in the band under the envelope; the bottom stop is 0.42,
+   not 0.45, so the marble floor and the bottom-corner roses stay
+   rich instead of milky. Top stays 0.55: the monogram and headings
+   need the strongest wash. */
+.opening-photo-veil {
+  background: linear-gradient(
+    180deg,
+    rgba(250, 247, 240, 0.55) 0%,
+    rgba(250, 247, 240, 0.22) 26%,
+    rgba(250, 247, 240, 0.12) 48%,
+    rgba(250, 247, 240, 0.18) 68%,
+    rgba(250, 247, 240, 0.42) 100%
+  );
+}
+
+/* Floral edge layers — fade the top edge and the inner (centre-facing)
+   edge into the page, so only the outer-bottom florals read. The
+   right layer mirrors the fade. */
+.opening-floral-left {
+  -webkit-mask-image: radial-gradient(
+    125% 125% at 0% 100%,
+    #000 42%,
+    rgba(0, 0, 0, 0.55) 68%,
+    transparent 88%
+  );
+  mask-image: radial-gradient(
+    125% 125% at 0% 100%,
+    #000 42%,
+    rgba(0, 0, 0, 0.55) 68%,
+    transparent 88%
+  );
+}
+
+.opening-floral-right {
+  -webkit-mask-image: radial-gradient(
+    125% 125% at 100% 100%,
+    #000 42%,
+    rgba(0, 0, 0, 0.55) 68%,
+    transparent 88%
+  );
+  mask-image: radial-gradient(
+    125% 125% at 100% 100%,
+    #000 42%,
+    rgba(0, 0, 0, 0.55) 68%,
+    transparent 88%
+  );
+}
+
+/* Filigree corner — fade away from the top-left corner (the mirrored
+   desktop top-right copy inherits the same fade via -scale-x-100 on
+   its wrapper). Combined with mix-blend-multiply, the JPG's ivory
+   ground dissolves into the page. */
+.opening-filigree {
+  -webkit-mask-image: radial-gradient(
+    130% 130% at 0% 0%,
+    #000 38%,
+    rgba(0, 0, 0, 0.6) 62%,
+    transparent 85%
+  );
+  mask-image: radial-gradient(
+    130% 130% at 0% 0%,
+    #000 38%,
+    rgba(0, 0, 0, 0.6) 62%,
+    transparent 85%
+  );
 }
 
 /* Faint warm vignette — the centre light holds, the edges recede. */

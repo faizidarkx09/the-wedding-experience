@@ -37,7 +37,19 @@ import { EnvelopeScene } from "./three/EnvelopeScene";
  *    seal cylinder, two 32-segment half-cylinders, 3 tiny crumbs.
  */
 
-export default function Envelope3D({ phase = "idle" }: { phase?: OpenPhase }) {
+export default function Envelope3D({
+  phase = "idle",
+  onRevealReady,
+}: {
+  phase?: OpenPhase;
+  /**
+   * Fired once by the scene when the card has fully risen + expanded
+   * on a rendered frame. The orchestrator gates the overlay fade on
+   * it (Lane 2 tap-vanish fix). Optional — the old ambient-only scene
+   * safely ignores it.
+   */
+  onRevealReady?: () => void;
+}) {
   const [ok, setOk] = useState(false);
   const [reduced, setReduced] = useState(false);
   const [tabHidden, setTabHidden] = useState(false);
@@ -46,6 +58,14 @@ export default function Envelope3D({ phase = "idle" }: { phase?: OpenPhase }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [dustCount] = useState(() =>
     typeof window !== "undefined" && window.innerWidth < 640 ? 56 : 90,
+  );
+  // Mobile present cost (Lane 2, H2): the ceremony presented only
+  // ~3–5 fps under SwiftShader while rAF ran at 60fps. On narrow
+  // screens cap DPR at 1.25 (was 1.5) and drop MSAA antialias — the
+  // envelope is large flat shapes, so the jaggies are negligible and
+  // the compositor has far less to shade per frame.
+  const [isNarrow] = useState(
+    () => typeof window !== "undefined" && window.innerWidth < 640,
   );
 
   useEffect(() => {
@@ -83,9 +103,9 @@ export default function Envelope3D({ phase = "idle" }: { phase?: OpenPhase }) {
       className="pointer-events-none absolute inset-0"
     >
       <Canvas
-        dpr={[1, 1.5]}
+        dpr={isNarrow ? [1, 1.25] : [1, 1.5]}
         camera={{ position: [0, 0.15, 6.4], fov: 40 }}
-        gl={{ antialias: true, alpha: true, powerPreference: "low-power" }}
+        gl={{ antialias: !isNarrow, alpha: true, powerPreference: "low-power" }}
         frameloop={reduced ? "demand" : paused ? "never" : "always"}
         onCreated={({ gl }) => {
           gl.setClearColor(0x000000, 0);
@@ -97,7 +117,12 @@ export default function Envelope3D({ phase = "idle" }: { phase?: OpenPhase }) {
           });
         }}
       >
-        <EnvelopeScene phase={phase} reduced={reduced} dustCount={dustCount} />
+        <EnvelopeScene
+          phase={phase}
+          reduced={reduced}
+          dustCount={dustCount}
+          onRevealReady={onRevealReady}
+        />
       </Canvas>
     </div>
   );

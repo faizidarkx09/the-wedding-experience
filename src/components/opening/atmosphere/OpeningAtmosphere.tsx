@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useRef } from "react";
 import FloralSprig from "./FloralSprig";
 import PetalsCanvas from "./PetalsCanvas";
@@ -11,7 +12,25 @@ import PetalsCanvas from "./PetalsCanvas";
  * one pointer-events-none, aria-hidden layer. The orchestrator renders
  * this in place of the old radial-glow div inside InvitationOpening.
  *
- * Layers, bottom to top (all procedural CSS / SVG / canvas — no images):
+ * Layers, bottom to top:
+ *   0. PHOTOGRAPHIC atmosphere (LANE 4) — AI-generated images, never
+ *      the reference PNG, never a static screenshot of the opening.
+ *      The envelope + card stay real interactive 3D/code; these images
+ *      are background/edge dressing only:
+ *      0a. Hall backdrop — bg-hall-portrait.jpg in portrait
+ *          orientation (mobile, the primary target), bg-hall.jpg in
+ *          landscape (desktop). Clean bright centre, so the monogram,
+ *          envelope and CTA stay readable.
+ *      0b. Filigree corner — filigree-corner.jpg, top-left (mirrored
+ *          top-right at desktop widths only), mix-blend multiply on
+ *          the ivory, masked so it melts away from the corner.
+ *      0c. Floral edges — florals-side.jpg in the bottom corners,
+ *          flanking the envelope/CTA, cropped to the outer-bottom of
+ *          the frame and masked so the inner/top edges fade into the
+ *          page. Never covering the envelope, seal, monogram or CTA.
+ *      0d. Ivory veil (.opening-photo-veil) — a soft ivory wash over
+ *          the photos, strongest at top and bottom, so the images melt
+ *          into the page and text stays readable.
  *   1. Warm ivory/champagne radial washes (`.opening-wash`) — soft
  *      background depth, large and low-opacity, with a deeper champagne
  *      wash across the mid-screen band so the space between envelope
@@ -182,6 +201,106 @@ export default function OpeningAtmosphere(): React.JSX.Element {
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 overflow-hidden"
     >
+      {/* 0a — photographic hall backdrop. Portrait image in portrait
+          orientation (mobile 390px, primary target — priority so it
+          preloads and first paint is fast), landscape image in
+          landscape orientation (desktop). display:none images are not
+          fetched, so only the matching orientation downloads. The
+          centre of both frames is clean bright light, so the monogram,
+          envelope and CTA sit on it untouched. */}
+      <div className="absolute inset-0 portrait:block landscape:hidden">
+        <Image
+          src="/images/opening/bg-hall-portrait.jpg"
+          alt=""
+          fill
+          priority
+          sizes="100vw"
+          className="object-cover object-center"
+        />
+      </div>
+      <div className="absolute inset-0 portrait:hidden landscape:block">
+        <Image
+          src="/images/opening/bg-hall.jpg"
+          alt=""
+          fill
+          loading="eager"
+          sizes="100vw"
+          className="object-cover object-center"
+        />
+      </div>
+
+      {/* 0b — gold filigree corner, top-left as generated; mirrored
+          top-right appears only at desktop widths. mix-blend multiply
+          lets the ivory of the JPG dissolve into the page; the mask
+          fades it away from the corner. POLISH (Lane 4b): the ornament
+          is a long L — its arm reaches ~55% of the frame width and its
+          tail ~78% of the frame height — so the mobile box is kept
+          small (9.5 x 6.5rem) and delicate: it shares the corner with
+          the SVG sprig, and at the old 11 x 7.5rem its tail reached
+          down toward the monogram zone. sm/lg keep the larger frame,
+          where the wide field has room for it. */}
+      <div className="absolute left-0 top-0 h-[6.5rem] w-[9.5rem] sm:h-[10rem] sm:w-[15rem] lg:h-[11rem] lg:w-[17rem]">
+        <Image
+          src="/images/opening/filigree-corner.jpg"
+          alt=""
+          fill
+          loading="eager"
+          sizes="(max-width: 640px) 152px, 272px"
+          className="opening-filigree object-cover object-left-top mix-blend-multiply"
+        />
+      </div>
+      <div className="absolute right-0 top-0 hidden h-[11rem] w-[17rem] -scale-x-100 lg:block">
+        <Image
+          src="/images/opening/filigree-corner.jpg"
+          alt=""
+          fill
+          loading="eager"
+          sizes="272px"
+          className="opening-filigree object-cover object-left-top mix-blend-multiply"
+        />
+      </div>
+
+      {/* 0c — floral edges in the bottom corners, flanking the
+          envelope/CTA (never over them). Cropped to the outer-bottom
+          of the frame — left shows the frame's bottom-left florals,
+          right the bottom-right — and masked so the top and inner
+          edges fade into the ivory. POLISH (Lane 4b): mobile is
+          9rem tall / 40vw wide (was 7rem / 42vw). The old 112px
+          strip read as a thin dense band tucked behind the bottom
+          bar; 144px lets the roses ground the bottom corners and
+          flank the CTA zone's edges the way the reference's
+          bottom-right rose does, while the narrower width widens
+          the clean centre gap to 20vw so TAP TO OPEN breathes.
+          The strip's top edge still sits below the CTA (its faded
+          top melts under the veil), and the envelope — 84vw wide —
+          hides the strips' inner reach, so only the outer corners
+          read. sm/lg unchanged. */}
+      <div className="absolute bottom-0 left-0 h-[9rem] w-[40vw] max-w-[12rem] sm:h-[11rem] sm:max-w-[19rem] lg:h-[13rem] lg:max-w-[22rem]">
+        <Image
+          src="/images/opening/florals-side.jpg"
+          alt=""
+          fill
+          loading="eager"
+          sizes="(max-width: 640px) 40vw, 352px"
+          className="opening-floral-left object-cover object-left-bottom"
+        />
+      </div>
+      <div className="absolute bottom-0 right-0 h-[9rem] w-[40vw] max-w-[12rem] sm:h-[11rem] sm:max-w-[19rem] lg:h-[13rem] lg:max-w-[22rem]">
+        <Image
+          src="/images/opening/florals-side.jpg"
+          alt=""
+          fill
+          loading="eager"
+          sizes="(max-width: 640px) 40vw, 352px"
+          className="opening-floral-right object-cover object-right-bottom"
+        />
+      </div>
+
+      {/* 0d — soft ivory veil over the photos, strongest at top and
+          bottom, so the images melt into the page and the code-rendered
+          text stays readable. */}
+      <div className="opening-photo-veil absolute inset-0" />
+
       {/* 1 — soft background depth. */}
       <div className="opening-wash absolute inset-0" />
 

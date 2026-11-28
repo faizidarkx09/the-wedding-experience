@@ -21,9 +21,13 @@ import OpeningAtmosphere from "./atmosphere/OpeningAtmosphere";
  *
  * Sequence: monogram fades in → envelope floats in → "TAP TO OPEN" →
  * tap: wax seal breaks → flap rotates open in 3D → card rises out →
- * card expands and the overlay dissolves into the site.
- * GSAP timeline, guarded against double execution, interruptible (Skip /
- * Escape at any point), skip-able.
+ * card expands and the overlay dissolves into the site. On the WebGL
+ * path the overlay fade is GATED on the scene reporting the card fully
+ * risen + expanded on a rendered frame (onRevealReady) — the fade
+ * never runs on the GSAP clock alone, so the card cannot vanish
+ * mid-ceremony; a 5s tap-time wall-clock safety timer (independent
+ * of GSAP — Lane 2b) dissolves the overlay if the scene never reports. GSAP timeline, guarded against double execution,
+ * interruptible (Skip / Escape at any point), skip-able.
  * Sound (a soft two-note chime) plays only after the tap, and only if unmuted.
  *
  * COORDINATION NOTE (Lane 2 — orchestration): the ceremony runs on one
@@ -44,7 +48,10 @@ import OpeningAtmosphere from "./atmosphere/OpeningAtmosphere";
 // ambient-only scene safely ignores the extra prop at runtime) even
 // while that rewrite is still landing.
 const Envelope3D = dynamic(() => import("./Envelope3D"), { ssr: false });
-const Envelope3DScene = Envelope3D as unknown as ComponentType<{ phase: OpenPhase }>;
+const Envelope3DScene = Envelope3D as unknown as ComponentType<{
+  phase: OpenPhase;
+  onRevealReady?: () => void;
+}>;
 
 // Sound lives in ./sound (playChime / playRustle / playSwell) — imported
 // above. All three play only after the tap, and only if unmuted.
@@ -155,6 +162,25 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
   const floatRef = useRef<gsap.core.Tween | null>(null);
   const runningRef = useRef(false);
   const doneRef = useRef(false);
+  /** Set by the R3F scene (via markRevealReady) on the first rendered
+   * frame where the card has fully risen + expanded. The overlay fade
+   * waits for it — see fadeWhenReady (Lane 2 tap-vanish fix). */
+  const revealReadyRef = useRef(false);
+  /** Wall time of the tap, for the fade safety net. */
+  const tapTimeRef = useRef(0);
+  /** Pending fadeWhenReady re-poll, so skip/unmount can cancel it. */
+  const fadeTimerRef = useRef<number | null>(null);
+  /** Set once the overlay fade tween starts, so the fade can never be
+   * started twice (the timeline poll and the safety timer can both
+   * reach fadeWhenReady). */
+  const fadeStartedRef = useRef(false);
+  /** Tap-time wall-clock safety timer (Lane 2b hardening): scheduled
+   * in open() with setTimeout, INDEPENDENT of the GSAP timeline. The
+   * old safety only started polling from the timeline at 2.55s — if
+   * GSAP ticks starve on a loaded device, the poll never starts and
+   * the overlay traps the guest. This timer guarantees fadeWhenReady
+   * is called 5s after the tap no matter what the timeline does. */
+  const safetyTimerRef = useRef<number | null>(null);
   const [seal, setSeal] = useState<"intact" | "breaking" | "broken">("intact");
   const [opening, setOpening] = useState(false);
   /** Shared ceremony phase — drives <Envelope3DScene phase={phase} />
@@ -252,12 +278,79 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
     stopFloat();
     timelineRef.current?.kill();
     timelineRef.current = null;
+    if (safetyTimerRef.current !== null) {
+      window.clearTimeout(safetyTimerRef.current);
+      safetyTimerRef.current = null;
+    }
+    if (fadeTimerRef.current !== null) {
+      window.clearTimeout(fadeTimerRef.current);
+      fadeTimerRef.current = null;
+    }
     onCompleteRef.current();
   }, [stopFloat]);
+
+  const markRevealReady = useCallback(() => {
+    revealReadyRef.current = true;
+  }, []);
+
+  /**
+   * Fade the overlay ONLY once the 3D scene has rendered the card
+   * fully risen + expanded (Lane 2 tap-vanish fix). The old code faded
+   * on the GSAP clock at 2.55s while the damped scene lagged ~1.5s
+   * behind it, so the card never visibly left the envelope before the
+   * overlay dissolved. Safety net: if the scene never reports (e.g.
+   * the WebGL context is lost mid-ceremony) the overlay still
+   * dissolves 5s after the tap — the guest is never trapped on the
+   * opening. Two independent triggers reach this function: the
+   * timeline calls it at 2.55s (then it polls every 100ms), and the
+   * tap-time wall-clock safety timer calls it at 5s even if GSAP
+   * ticks starve and the timeline never gets there (Lane 2b
+   * hardening). Single-fire via fadeStartedRef; Skip cancels it.
+   */
+  const fadeWhenReady = useCallback(() => {
+    if (doneRef.current || fadeStartedRef.current) return;
+    if (revealReadyRef.current || performance.now() - tapTimeRef.current > 5000) {
+      fadeStartedRef.current = true;
+      if (safetyTimerRef.current !== null) {
+        window.clearTimeout(safetyTimerRef.current);
+        safetyTimerRef.current = null;
+      }
+      if (fadeTimerRef.current !== null) {
+        window.clearTimeout(fadeTimerRef.current);
+        fadeTimerRef.current = null;
+      }
+      gsap.to(overlayRef.current, {
+        opacity: 0,
+        duration: 0.7,
+        ease: "power2.inOut",
+        onComplete: () => {
+          setPhase("done");
+          finish();
+        },
+      });
+      return;
+    }
+    if (fadeTimerRef.current !== null) {
+      window.clearTimeout(fadeTimerRef.current);
+    }
+    fadeTimerRef.current = window.setTimeout(fadeWhenReady, 100);
+  }, [finish]);
 
   const open = useCallback(() => {
     if (runningRef.current || doneRef.current) return;
     runningRef.current = true;
+    tapTimeRef.current = performance.now();
+    revealReadyRef.current = false;
+    fadeStartedRef.current = false;
+    // Tap-time wall-clock safety net (Lane 2b): independent of the
+    // GSAP timeline — if GSAP ticks starve, the timeline's 2.55s
+    // fadeWhenReady never fires, but this timer still calls it at
+    // 5s, so the overlay can never trap the guest. finish()/skip()
+    // clear it; fadeWhenReady clears it once the fade starts.
+    if (safetyTimerRef.current !== null) {
+      window.clearTimeout(safetyTimerRef.current);
+    }
+    safetyTimerRef.current = window.setTimeout(() => fadeWhenReady(), 5000);
     setOpening(true);
     setAnnouncement("Opening your invitation.");
     if (!mutedRef.current) playChime();
@@ -271,10 +364,10 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
     const tl = gsap.timeline({
       defaults: { ease: "power3.inOut" },
       onComplete: () => {
-        // The R3F scene watches for "done"; the DOM fallback never
-        // leaves "idle" — its timeline does the work.
-        if (useWebGL) setPhase("done");
-        finish();
+        // DOM fallback: the timeline IS the ceremony — finish when it
+        // ends. WebGL path: finish() is driven by fadeWhenReady (the
+        // card-reveal gate), never by this clock.
+        if (!useWebGL) finish();
       },
     });
     timelineRef.current = tl;
@@ -285,7 +378,10 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
     if (useWebGL) {
       // WebGL path: the timeline is the clock — it advances the shared
       // phase at the same time points the DOM timeline used, and the
-      // R3F scene animates seal / flap / card from the phase.
+      // R3F scene animates seal / flap / card from the phase. The
+      // overlay fade is NOT on this clock: fadeWhenReady (at 2.55s)
+      // waits until the scene has actually rendered the card fully
+      // risen + expanded, so the card can never vanish mid-ceremony.
       tl.add(() => setPhase("seal-breaking"), 0.1)
         .add(() => setPhase("seal-broken"), 0.45)
         .add(() => {
@@ -297,7 +393,7 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
           if (!mutedRef.current) playSwell();
         }, 1.35)
         .add(() => setPhase("expanding"), 2.3)
-        .to(overlayRef.current, { opacity: 0, duration: 0.55, ease: "power2.inOut" }, 2.55);
+        .add(fadeWhenReady, 2.55);
       return;
     }
 
@@ -328,7 +424,7 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
       )
       .to(envelopeRef.current, { opacity: 0, y: 30, scale: 0.94, duration: 0.6 }, 2.35)
       .to(overlayRef.current, { opacity: 0, duration: 0.55, ease: "power2.inOut" }, 2.55);
-  }, [finish, stopFloat, useWebGL]);
+  }, [finish, stopFloat, useWebGL, fadeWhenReady]);
 
   const skip = useCallback(() => {
     if (doneRef.current) return;
@@ -336,6 +432,15 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
     setOpening(true);
     setAnnouncement("Skipping the invitation.");
     stopFloat();
+    // Cancel a pending reveal-gated fade — skip fades now, itself.
+    if (fadeTimerRef.current !== null) {
+      window.clearTimeout(fadeTimerRef.current);
+      fadeTimerRef.current = null;
+    }
+    if (safetyTimerRef.current !== null) {
+      window.clearTimeout(safetyTimerRef.current);
+      safetyTimerRef.current = null;
+    }
     // Interrupt mid-ceremony: the R3F scene jumps straight to its end
     // state; the DOM fallback never leaves "idle".
     if (useWebGL) setPhase("done");
@@ -366,6 +471,8 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
     return () => {
       timelineRef.current?.kill();
       floatRef.current?.kill();
+      if (fadeTimerRef.current !== null) window.clearTimeout(fadeTimerRef.current);
+      if (safetyTimerRef.current !== null) window.clearTimeout(safetyTimerRef.current);
     };
   }, []);
 
@@ -387,7 +494,7 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
       {/* m-auto centres the ceremony when it fits and lets short viewports
           scroll instead of clipping the top; pb-24 keeps content clear of
           the absolute Skip / Sound controls at the bottom. */}
-      <div className="relative z-10 m-auto flex w-full max-w-xl flex-col items-center pb-28 pt-6 sm:pt-8 lg:max-w-2xl lg:pt-10">
+      <div className="relative z-10 m-auto flex w-full max-w-xl flex-col items-center pb-24 pt-6 sm:pt-8 lg:max-w-2xl lg:pt-10">
         {/* Monogram mark — thin gold ring + delicate floral sprig. */}
         <h1
           data-open-anim
@@ -443,7 +550,7 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
           onClick={open}
           aria-label="Tap to open the invitation"
           aria-disabled={opening}
-          className="group mt-7 block cursor-pointer touch-manipulation bg-transparent p-2 outline-none focus-visible:rounded-lg focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-4 focus-visible:ring-offset-ivory sm:mt-8 lg:mt-10"
+          className="group mt-5 block cursor-pointer touch-manipulation bg-transparent p-2 outline-none focus-visible:rounded-lg focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-4 focus-visible:ring-offset-ivory sm:mt-6 lg:mt-8"
           data-open-anim
         >
           {useWebGL ? (
@@ -453,7 +560,7 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
                inside the R3F envelope at rest, exactly as in the DOM
                fallback — it rises only when phase advances past the tap. */
             <span className="pointer-events-none relative block aspect-[8/5] w-[min(400px,84vw)]">
-              <Envelope3DScene phase={phase} />
+              <Envelope3DScene phase={phase} onRevealReady={markRevealReady} />
             </span>
           ) : (
             <span className="block [perspective:1200px]">
@@ -586,9 +693,9 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
         <p
           ref={ctaRef}
           data-open-anim
-          className="mt-7 flex flex-col items-center gap-4 text-center sm:mt-8"
+          className="mt-5 flex flex-col items-center gap-4 text-center sm:mt-6"
         >
-          <span className="relative grid h-32 w-32 place-items-center">
+          <span className="relative grid h-24 w-24 place-items-center">
             <span
               aria-hidden="true"
               className="tap-pulse-ring absolute inset-0 rounded-full border border-gold/60"

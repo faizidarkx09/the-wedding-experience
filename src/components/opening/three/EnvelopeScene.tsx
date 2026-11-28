@@ -47,37 +47,13 @@ const GOLD = "#c9a86a";
 const GOLD_DARK = "#a98548";
 const SEAL_SIDE = "#a98548";
 
-/** Damped animation state — one scalar per animated degree of freedom. */
-type AnimState = {
-  flap: number;
-  side: number;
-  cardY: number;
-  cardRot: number;
-  cardZ: number;
-  cardScale: number;
-  sealScale: number;
-  floatY: number;
-  floatRot: number;
-};
-
-const INITIAL_ANIM: AnimState = {
-  flap: 0,
-  side: 0,
-  cardY: 0,
-  cardRot: 0,
-  cardZ: 0,
-  cardScale: 1,
-  sealScale: 1,
-  floatY: 0,
-  floatRot: 0,
-};
-
-function damp(cur: number, target: number, lambda: number, dt: number): number {
-  return THREE.MathUtils.damp(cur, target, lambda, dt);
-}
-
 function clamp01(v: number): number {
   return Math.min(1, Math.max(0, v));
+}
+
+/** Smoothstep easing for wall-clock pose progress. */
+function easeInOutCubic(x: number): number {
+  return x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
 }
 
 /**
@@ -152,11 +128,25 @@ export function EnvelopeScene({
   phase,
   reduced,
   dustCount,
+  onRevealReady,
 }: {
   phase: OpenPhase;
   reduced: boolean;
   dustCount: number;
+  /**
+   * Fired ONCE, from inside useFrame, the first rendered frame in which
+   * the card has fully risen out of the envelope AND finished expanding
+   * toward the viewer. The orchestrator gates the overlay fade on this —
+   * the overlay must not dissolve until a real presented frame shows
+   * the whole card (Lane 2 fix for the tap-vanish bug: the old GSAP
+   * clock faded the overlay at 2.55s while the damped scene was still
+   * ~1.5s behind, so the card never visibly left the envelope).
+   */
+  onRevealReady?: () => void;
 }) {
+  const onRevealReadyRef = useRef(onRevealReady);
+  onRevealReadyRef.current = onRevealReady;
+  const revealFiredRef = useRef(false);
   const { viewport, size, invalidate, gl, scene } = useThree();
   const invalidateRef = useRef(invalidate);
   invalidateRef.current = invalidate;
@@ -169,7 +159,10 @@ export function EnvelopeScene({
     const pmrem = new THREE.PMREMGenerator(gl);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
-    scene.environmentIntensity = 1;
+    // 0.6 (was 1): a full-strength env map washed the pale paper flat
+    // — the envelope read near-white at 390px. The warm directionals
+    // below now do the modelling instead (Lane 2, H3).
+    scene.environmentIntensity = 0.6;
     return () => {
       scene.environment = null;
       envTex.dispose();
@@ -343,9 +336,18 @@ export function EnvelopeScene({
   const crumbRefs = useRef<Array<THREE.Mesh | null>>([]);
   const sealLightRef = useRef<THREE.PointLight>(null);
 
-  const anim = useRef<AnimState>({ ...INITIAL_ANIM });
-  const phaseStart = useRef(0);
-  const prevPhase = useRef<OpenPhase>(phase);
+  // Wall-clock stamps for the first frame each ceremony stage is
+  // reached. Poses are pure functions of (clock now − stamp), so a
+  // frame that arrives 900ms late lands on the pose for its wall time
+  // instead of advancing only the 50ms the old clamped damp allowed —
+  // the scene can no longer fall a second behind the GSAP phase clock.
+  // Phases only move forward (idle → … → done), so stamps never move.
+  const phaseTimes = useRef<{
+    sealBroken: number | null;
+    flapOpen: number | null;
+    cardRising: number | null;
+    expanding: number | null;
+  }>({ sealBroken: null, flapOpen: null, cardRising: null, expanding: null });
 
   // Whole-seal materials: embossed monogram face (caps) + gold side
   // (walls). Rebuilt once when the seal texture arrives; disposed on
@@ -377,88 +379,104 @@ export function EnvelopeScene({
     };
   }, [wholeSealMats]);
 
-  useFrame((state, dtRaw) => {
-    const dt = Math.min(dtRaw, 0.05);
+  // WALL-CLOCK POSES (Lane 2 fix): every phase-driven degree of
+  // freedom is an eased function of the wall time since its stage
+  // began — never a damped crawl. The old THREE.MathUtils.damp with
+  // dt clamped to 0.05 advanced at most 50ms of animation per frame,
+  // so whenever real frame gaps ran 100–900ms the scene fell ~1–1.5s
+  // behind the GSAP phase clock while the overlay still faded at
+  // 2.55s — the card never visibly left the envelope. A late frame
+  // now lands on the correct pose for its wall time, and the reveal
+  // callback below only fires on a frame that actually rendered the
+  // finished pose, which is what the overlay fade waits for.
+  useFrame((state) => {
     const t = state.clock.elapsedTime;
-    if (prevPhase.current !== phase) {
-      prevPhase.current = phase;
-      phaseStart.current = t;
+    const times = phaseTimes.current;
+    if (idx >= 2 && times.sealBroken === null) times.sealBroken = t;
+    if (idx >= 3 && times.flapOpen === null) times.flapOpen = t;
+    if (idx >= 4 && times.cardRising === null) times.cardRising = t;
+    if (idx >= 5 && times.expanding === null) times.expanding = t;
+    // A skip jumps straight to "done": stamp every stage at once so
+    // the poses animate from the same instant instead of from zero.
+    if (idx >= 6) {
+      if (times.sealBroken === null) times.sealBroken = t;
+      if (times.flapOpen === null) times.flapOpen = t;
+      if (times.cardRising === null) times.cardRising = t;
+      if (times.expanding === null) times.expanding = t;
     }
-    const elapsed = t - phaseStart.current;
-    const a = anim.current;
 
-    // Targets for this phase.
-    const tgt: AnimState = {
-      flap: idx >= 3 ? -Math.PI * 0.98 : 0,
-      side: idx >= 3 ? 0.55 : 0,
-      cardY: idx >= 4 ? 1.5 : 0,
-      cardRot: idx >= 4 ? 0.14 : 0,
-      cardZ: idx >= 5 ? 1.0 : idx >= 4 ? 0.3 : 0,
-      cardScale: idx >= 5 ? 1.5 : 1,
-      sealScale: phase === "seal-breaking" ? 1.08 : 1,
-      floatY: phase === "idle" && !reduced ? Math.sin(t * 0.8) * 0.05 : 0,
-      floatRot: phase === "idle" && !reduced ? Math.sin(t * 0.3) * 0.02 : 0,
+    // Eased progress per stage (durations mirror the old damp
+    // convergence: flap 0.9s, card rise 1.0s, expand 0.7s). Reduced
+    // motion snaps straight to the end pose of each reached stage.
+    const prog = (stamp: number | null, dur: number, reached: boolean): number => {
+      if (reduced && reached) return 1;
+      if (stamp === null) return 0;
+      return easeInOutCubic(clamp01((t - stamp) / dur));
     };
+    const flapP = prog(times.flapOpen, 0.9, idx >= 3);
+    const riseP = prog(times.cardRising, 1.0, idx >= 4);
+    const expandP = prog(times.expanding, 0.7, idx >= 5);
 
-    if (reduced) {
-      // Snap straight to the end pose — no continuous animation.
-      Object.assign(a, tgt);
-    } else {
-      a.flap = damp(a.flap, tgt.flap, 3.2, dt);
-      a.side = damp(a.side, tgt.side, 3.5, dt);
-      a.cardY = damp(a.cardY, tgt.cardY, 3.5, dt);
-      a.cardRot = damp(a.cardRot, tgt.cardRot, 3.5, dt);
-      a.cardZ = damp(a.cardZ, tgt.cardZ, 3.5, dt);
-      a.cardScale = damp(a.cardScale, tgt.cardScale, 3.2, dt);
-      a.sealScale = damp(a.sealScale, tgt.sealScale, 6, dt);
-      a.floatY = damp(a.floatY, tgt.floatY, 4, dt);
-      a.floatRot = damp(a.floatRot, tgt.floatRot, 4, dt);
-    }
-
-    // Seal pulse while breaking (added on top of the damped base scale).
+    // Seal pulse while breaking (added on top of the base scale).
     const pulse =
       phase === "seal-breaking" && !reduced ? Math.sin(t * 16) * 0.03 : 0;
+    const sealScale = phase === "seal-breaking" ? 1.08 : 1;
 
     if (groupRef.current) {
-      groupRef.current.position.y = a.floatY;
-      groupRef.current.rotation.y = a.floatRot;
+      groupRef.current.position.y =
+        phase === "idle" && !reduced ? Math.sin(t * 0.8) * 0.05 : 0;
+      groupRef.current.rotation.y =
+        phase === "idle" && !reduced ? Math.sin(t * 0.3) * 0.02 : 0;
     }
-    if (flapRef.current) flapRef.current.rotation.x = a.flap;
-    if (sideLRef.current) sideLRef.current.rotation.y = -a.side;
-    if (sideRRef.current) sideRRef.current.rotation.y = a.side;
+    if (flapRef.current) flapRef.current.rotation.x = -Math.PI * 0.98 * flapP;
+    if (sideLRef.current) sideLRef.current.rotation.y = -0.55 * flapP;
+    if (sideRRef.current) sideRRef.current.rotation.y = 0.55 * flapP;
     if (cardRef.current) {
-      cardRef.current.position.y = CARD_REST_Y + a.cardY;
-      cardRef.current.position.z = CARD_REST_Z + a.cardZ;
-      cardRef.current.rotation.x = a.cardRot;
-      cardRef.current.scale.setScalar(a.cardScale);
+      cardRef.current.position.y = CARD_REST_Y + 1.5 * riseP;
+      cardRef.current.position.z = CARD_REST_Z + 0.3 * riseP + 0.7 * expandP;
+      cardRef.current.rotation.x = 0.14 * riseP;
+      cardRef.current.scale.setScalar(1 + 0.5 * expandP);
+    }
+
+    // The card is FULLY revealed on this rendered frame: risen out of
+    // the envelope and finished expanding toward the viewer. Tell the
+    // orchestrator once — it fades the overlay only after this.
+    if (
+      !revealFiredRef.current &&
+      idx >= 5 &&
+      riseP >= 1 &&
+      expandP >= 1
+    ) {
+      revealFiredRef.current = true;
+      onRevealReadyRef.current?.();
     }
 
     // Whole seal: visible only while intact / breaking; halves take over.
     const sealWholeVisible = idx < 2;
     if (sealRef.current) {
       sealRef.current.visible = sealWholeVisible;
-      sealRef.current.scale.setScalar(Math.max(0.01, a.sealScale + pulse));
+      sealRef.current.scale.setScalar(Math.max(0.01, sealScale + pulse));
     }
-    // Crack line: draws itself while breaking, gone once broken.
-    const crackTarget = phase === "seal-breaking" ? 0.9 : 0;
+    // Crack line: visible while the seal is breaking, gone once broken.
     if (crackRef.current) {
-      crackRef.current.visible = crackTarget > 0 || (crackMatRef.current?.opacity ?? 0) > 0.01;
-      if (crackMatRef.current) {
-        crackMatRef.current.opacity = reduced
-          ? crackTarget
-          : damp(crackMatRef.current.opacity, crackTarget, 8, dt);
-      }
+      const crackVisible = phase === "seal-breaking";
+      crackRef.current.visible = crackVisible;
+      if (crackMatRef.current) crackMatRef.current.opacity = crackVisible ? 0.9 : 0;
     }
 
-    // Seal halves: tumble away and fade during "seal-broken".
+    // Seal halves: tumble away and fade, timed from the break itself
+    // (not from the current phase, which advances 0.15s later and
+    // used to make them pop out of existence mid-tumble).
+    const sinceBroken =
+      times.sealBroken === null ? -1 : t - times.sealBroken;
     const halfProgress =
-      reduced && idx >= 2 ? 1 : idx >= 2 ? clamp01(elapsed / 0.55) : 0;
+      reduced && idx >= 2 ? 1 : sinceBroken < 0 ? 0 : clamp01(sinceBroken / 0.55);
     const halfOpacity =
       reduced && idx >= 2
         ? 0
-        : phase === "seal-broken"
-          ? Math.max(0, 1 - clamp01((elapsed - 0.45) / 0.45))
-          : 0;
+        : sinceBroken < 0
+          ? 0
+          : Math.max(0, 1 - clamp01((sinceBroken - 0.45) / 0.45));
     const halfVisible = halfProgress > 0 && halfOpacity > 0.01;
     for (const [g, mats, dir] of [
       [halfLRef, halfMatsL, -1],
@@ -477,13 +495,14 @@ export function EnvelopeScene({
     }
 
     // Wax crumbs: chip off the crack line, drop and fade.
-    const crumbProgress = reduced && idx >= 2 ? 1 : idx >= 2 ? clamp01(elapsed / 0.6) : 0;
+    const crumbProgress =
+      reduced && idx >= 2 ? 1 : sinceBroken < 0 ? 0 : clamp01(sinceBroken / 0.6);
     const crumbOpacity =
       reduced && idx >= 2
         ? 0
-        : phase === "seal-broken"
-          ? Math.max(0, 0.95 * (1 - clamp01((elapsed - 0.3) / 0.6)))
-          : 0;
+        : sinceBroken < 0
+          ? 0
+          : Math.max(0, 0.95 * (1 - clamp01((sinceBroken - 0.3) / 0.6)));
     crumbRefs.current.forEach((crumb, i) => {
       if (!crumb) return;
       const base = CRUMBS[i];
@@ -513,10 +532,12 @@ export function EnvelopeScene({
 
   return (
     <>
-      <ambientLight intensity={0.65} />
+      <ambientLight intensity={0.8} />
       {/* Warm champagne key + a low raking light from the left so the
-          embossed relief catches light instead of washing flat. */}
-      <directionalLight position={[3.5, 5, 4]} intensity={1.6} color="#ffe6b3" />
+          embossed relief catches light instead of washing flat. Key
+          2.0 (was 1.6): with the env map turned down (H3) the gold
+          trim and relief need the directional to read. */}
+      <directionalLight position={[3.5, 5, 4]} intensity={2.0} color="#ffe6b3" />
       <directionalLight position={[-5, 0.6, 2.2]} intensity={0.55} color="#ffdf9e" />
       <directionalLight position={[-4, 1.5, 3]} intensity={0.35} color="#ffe9c9" />
       <pointLight

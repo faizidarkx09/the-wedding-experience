@@ -301,7 +301,11 @@ function drawPalmette(
 
 function buildPaperColor(): THREE.CanvasTexture {
   const { canvas, ctx } = makeCanvas(256, 256);
-  ctx.fillStyle = "#f3ecdd";
+  // #eee1c6 (was #f3ecdd): a touch deeper/warmer, so the 3D envelope
+  // reads as rich champagne like the DOM envelope instead of
+  // near-white at 390px (Lane 2, H3). The card face stays #fffefc,
+  // so the rising card still reads brighter than its envelope.
+  ctx.fillStyle = "#eee1c6";
   ctx.fillRect(0, 0, 256, 256);
   grain(ctx, 256, 256, 2400, 0.05);
   return toTexture(canvas, true);
@@ -391,8 +395,9 @@ function drawEnvelopeFace(
 
 function buildEnvelopeFaceColor(): THREE.CanvasTexture {
   const { canvas, ctx } = makeCanvas(1024, 640);
-  // D3: ivory #f3ecdd like the reference envelope, not a tan wash.
-  ctx.fillStyle = "#f3ecdd";
+  // D3: ivory #eee1c6 like the paper (was #f3ecdd — read washed-out
+  // against the DOM envelope; Lane 2, H3), not a tan wash.
+  ctx.fillStyle = "#eee1c6";
   ctx.fillRect(0, 0, 1024, 640);
   grain(ctx, 1024, 640, 2600, 0.04);
   drawEnvelopeFace(ctx, "color");

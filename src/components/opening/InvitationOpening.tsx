@@ -21,7 +21,23 @@ import OpeningAtmosphere from "./atmosphere/OpeningAtmosphere";
  *
  * Sequence: monogram fades in → envelope floats in → "TAP TO OPEN" →
  * tap: wax seal breaks → flap rotates open in 3D → card rises out →
- * card expands and the overlay dissolves into the site. On the WebGL
+ * card expands and the overlay dissolves into the site. DOM FALLBACK
+ * CARD RULE (fix 2026-11-28, from the user's phone screenshot): the
+ * rising card must pass IN FRONT of the pocket (z-50 at rise start,
+ * raised from z-10 only once the ceremony starts, so at rest it stays
+ * tucked inside) and rise DEEP enough (yPercent -112) that its whole
+ * body clears the envelope top edge before it expands — the old
+ * yPercent -64 left ~40% of the card behind the pocket, whose V-notch
+ * diagonals sliced "MAHER & ELARA" / "TOGETHER WITH THEIR FAMILIES"
+ * mid-glyph. SEAL ROUND-2 (2026-11-28): z-50 at rise start was NOT
+ * enough — the flap uncovers the pocket's V-notch at ~0.84s, half a
+ * second BEFORE the rise starts, so the card still showed sliced
+ * through the notch (round-1 QA, 1.38s frame). The card is now hidden
+ * (opacity 0) from the tap until the rise starts, so the notch shows
+ * only the empty envelope interior while the flap opens; it fades back
+ * in (0.2s) exactly as it starts rising, in front of the pocket.
+ * The overlay fade is delayed until after a full-visibility hold, so
+ * the whole card is seen before it dissolves.
  * path the overlay fade is GATED on the scene reporting the card fully
  * risen + expanded on a rendered frame (onRevealReady) — the fade
  * never runs on the GSAP clock alone, so the card cannot vanish
@@ -356,7 +372,24 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
     if (!mutedRef.current) playChime();
 
     if (prefersReducedMotion()) {
-      finish();
+      // Reduced motion: show the WHOLE card statically instead of
+      // skipping it into invisibility — seal broken, flap open, card
+      // fully risen in front of the pocket — hold it for a beat so the
+      // guest actually sees the invitation, then dissolve the overlay.
+      // (Skip still exits instantly via skip(), which bypasses this.)
+      setSeal("broken");
+      if (sealWrapRef.current) gsap.set(sealWrapRef.current, { opacity: 0 });
+      if (flapRef.current)
+        gsap.set(flapRef.current, { rotationX: 180, transformPerspective: 1200 });
+      if (letterRef.current)
+        gsap.set(letterRef.current, { yPercent: -112, zIndex: 50 });
+      gsap.to(overlayRef.current, {
+        opacity: 0,
+        duration: 0.4,
+        delay: 1.0,
+        ease: "power2.out",
+        onComplete: finish,
+      });
       return;
     }
 
@@ -400,6 +433,22 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
     // DOM fallback path: the CSS-3D envelope + WaxSeal, as before.
     setSeal("breaking");
     tl.to(sealWrapRef.current, { scale: 1.12, duration: 0.35, ease: "power2.out" }, 0.1)
+      // Seal Round-2 — hide the card the instant the ceremony starts.
+      // The card is fully covered at rest (flap + pocket), so this is
+      // a visual no-op — but once the flap rotates open (0.6–1.5s) its
+      // projected triangle stops covering the pocket's V-notch (~0.84s,
+      // when the flap passes ~22°), and the card still sitting behind
+      // the pocket (z-10) shows through the notch with "TOGETHER WITH
+      // THEIR FAMILIES" / "Maher & Elara" sliced mid-glyph until the
+      // rise starts (1.35s) — the exact composition of the user's
+      // complaint, caught again in round-1 QA at 1.38s. Hidden here,
+      // the notch shows only the empty envelope interior while the
+      // flap opens — no sliced text on any frame, even if a GSAP
+      // callback lands a frame late. The card reappears (z-50, in
+      // front of the pocket) exactly as it starts rising.
+      .add(() => {
+        if (letterRef.current) gsap.set(letterRef.current, { opacity: 0 });
+      }, 0.1)
       .add(() => setSeal("broken"), 0.45)
       .to(sealWrapRef.current, { opacity: 0, duration: 0.4 }, 0.55)
       // Flap rotates open around its top edge in 3D perspective.
@@ -412,18 +461,33 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
         0.6,
       )
       // The card rises OUT of the envelope — only now, after the tap.
+      // IN FRONT of the pocket: raise it to z-50 at rise start (from
+      // z-10 at rest, so the tuck is preserved) and fade it back in
+      // over 0.2s as the rise begins, so it is never seen behind the
+      // pocket — the Round-2 hide above keeps it invisible while the
+      // flap is opening, and the fade softens its reappearance as it
+      // starts moving. DEEP rise: yPercent -112 moves the card
+      // 1.12 × 86% ≈ 96% of the envelope height, so its bottom edge
+      // ends ~6% ABOVE the envelope top — the whole card is clear of
+      // the pocket before it expands. The old -64 left ~40% still
+      // behind the pocket. Hold at full opacity (rise ends 2.50,
+      // envelope fade starts 3.00), then expand + dissolve together
+      // with the overlay (overlay fade 3.30, not 2.55) so the card is
+      // never half-inside when fading.
       .add(() => {
         if (!mutedRef.current) playSwell();
+        if (letterRef.current) gsap.set(letterRef.current, { zIndex: 50 });
       }, 1.35)
-      .to(letterRef.current, { yPercent: -64, duration: 1.05, ease: "power3.inOut" }, 1.35)
+      .to(letterRef.current, { opacity: 1, duration: 0.2, ease: "power1.out" }, 1.35)
+      .to(letterRef.current, { yPercent: -112, duration: 1.15, ease: "power3.inOut" }, 1.35)
       // Card expands toward the viewer as the overlay dissolves.
       .to(
         letterRef.current,
         { scale: 1.35, duration: 0.7, ease: "power2.in" },
-        2.3,
+        2.85,
       )
-      .to(envelopeRef.current, { opacity: 0, y: 30, scale: 0.94, duration: 0.6 }, 2.35)
-      .to(overlayRef.current, { opacity: 0, duration: 0.55, ease: "power2.inOut" }, 2.55);
+      .to(envelopeRef.current, { opacity: 0, y: 30, scale: 0.94, duration: 0.7 }, 3.0)
+      .to(overlayRef.current, { opacity: 0, duration: 0.7, ease: "power2.inOut" }, 3.3);
   }, [finish, stopFloat, useWebGL, fadeWhenReady]);
 
   const skip = useCallback(() => {
@@ -657,7 +721,7 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
                     under the gold — so it reads embossed at 390px. */}
                 <svg
                   viewBox="0 0 160 104"
-                  className="absolute left-1/2 top-[4%] w-[50%] -translate-x-1/2"
+                  className="absolute left-1/2 top-[4%] w-[25%] -translate-x-1/2 opacity-60"
                 >
                   <g transform="translate(1.5 1.8)" opacity="0.5">
                     <FlapPalmette fill="#fffdf6" stroke="#fffdf6" />
@@ -678,12 +742,14 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
                 className="pointer-events-none absolute inset-[8px] z-[35] rounded-[2px] border border-[#c9a86a]/35"
               />
 
-              {/* Wax seal at the flap tip */}
+              {/* Wax seal at the flap tip — 76px: 22.7% of the 335px
+                  envelope at 390px, inside the 22–26% band (was 72px /
+                  21.5%). */}
               <span
                 ref={sealWrapRef}
                 className="absolute left-1/2 top-[52%] z-40 -translate-x-1/2 -translate-y-1/2"
               >
-                <WaxSeal state={seal} size={72} />
+                <WaxSeal state={seal} size={76} />
               </span>
             </span>
           </span>

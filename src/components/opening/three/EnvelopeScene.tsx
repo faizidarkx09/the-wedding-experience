@@ -45,7 +45,9 @@ const POCKET = "#f3ecdd";
 const FLAP = "#f3ecdd";
 const GOLD = "#c9a86a";
 const GOLD_DARK = "#a98548";
-const SEAL_SIDE = "#a98548";
+/** Dark antique-gold rim/walls of the seal — darker than the face, so
+    the blob reads as poured wax with a real edge, never a flat coin. */
+const SEAL_SIDE = "#8a6527";
 
 function clamp01(v: number): number {
   return Math.min(1, Math.max(0, v));
@@ -54,40 +56,6 @@ function clamp01(v: number): number {
 /** Smoothstep easing for wall-clock pose progress. */
 function easeInOutCubic(x: number): number {
   return x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
-}
-
-/**
- * Wobbly hand-poured wax outline: radius ~0.37 with a pronounced wobble
- * plus two drip bulges at the bottom rim, so the silhouette is never a
- * circle. 64 outline points keep the rim smooth; the shape is extruded
- * into the seal body itself (see blobGeo), not hidden behind a disc.
- */
-function waxBlobShape(): THREE.Shape {
-  const shape = new THREE.Shape();
-  const steps = 64;
-  // Localised bulge at angle `c` (radians), width `w`, height `h`.
-  const bump = (a: number, c: number, w: number, h: number): number => {
-    let d = Math.abs(a - c) % (Math.PI * 2);
-    if (d > Math.PI) d = Math.PI * 2 - d;
-    const t = d / w;
-    return h * Math.exp(-t * t);
-  };
-  for (let i = 0; i <= steps; i++) {
-    const a = (i / steps) * Math.PI * 2;
-    const r =
-      0.37 *
-      (1 +
-        0.06 * Math.sin(a * 3 + 0.8) +
-        0.035 * Math.sin(a * 5 + 2.1) +
-        0.02 * Math.sin(a * 2 + 0.3) +
-        bump(a, 4.35, 0.16, 0.055) +
-        bump(a, 5.15, 0.16, 0.045));
-    const x = Math.cos(a) * r;
-    const y = Math.sin(a) * r;
-    if (i === 0) shape.moveTo(x, y);
-    else shape.lineTo(x, y);
-  }
-  return shape;
 }
 
 function makeCloud(
@@ -229,22 +197,6 @@ export function EnvelopeScene({
     geo.translate(-ENV_W / 2, 0, 0); // hinge at the right edge
     return geo;
   }, []);
-  // The seal body IS the wobbly blob: a shallow extrusion with a soft
-  // bevel, so the silhouette reads hand-poured from the front. Still
-  // light geometry (64-point outline, 2 bevel segments). Extrude UVs
-  // are raw shape coords, matched by the fitted seal-face texture.
-  const blobGeo = useMemo(() => {
-    const geo = new THREE.ExtrudeGeometry(waxBlobShape(), {
-      depth: 0.055,
-      bevelEnabled: true,
-      bevelThickness: 0.018,
-      bevelSize: 0.014,
-      bevelSegments: 2,
-      curveSegments: 24,
-    });
-    geo.translate(0, 0, -0.0275); // centre the slab on the seal plane
-    return geo;
-  }, []);
   const pocketEdges = useMemo(() => new THREE.EdgesGeometry(pocketGeo, 1), [pocketGeo]);
   const flapEdges = useMemo(() => new THREE.EdgesGeometry(flapGeo, 1), [flapGeo]);
 
@@ -254,11 +206,10 @@ export function EnvelopeScene({
       flapGeo.dispose();
       sideLeftGeo.dispose();
       sideRightGeo.dispose();
-      blobGeo.dispose();
       pocketEdges.dispose();
       flapEdges.dispose();
     };
-  }, [pocketGeo, flapGeo, sideLeftGeo, sideRightGeo, blobGeo, pocketEdges, flapEdges]);
+  }, [pocketGeo, flapGeo, sideLeftGeo, sideRightGeo, pocketEdges, flapEdges]);
 
   // ---- Seal half materials (plain gold — the monogram fades first, like
   // the DOM WaxSeal, so letters never hang in mid-air on a half-seal) ----
@@ -349,35 +300,33 @@ export function EnvelopeScene({
     expanding: number | null;
   }>({ sealBroken: null, flapOpen: null, cardRising: null, expanding: null });
 
-  // Whole-seal materials: embossed monogram face (caps) + gold side
-  // (walls). Rebuilt once when the seal texture arrives; disposed on
-  // unmount. The map is only attached when the texture exists — passing
-  // `map: undefined` makes three log "parameter 'map' has value of
-  // undefined".
-  const wholeSealMats = useMemo<THREE.Material[]>(() => {
-    const side = new THREE.MeshStandardMaterial({
-      color: SEAL_SIDE,
-      metalness: 0.85,
-      roughness: 0.38,
-      envMapIntensity: 1.1,
-    });
-    const face = new THREE.MeshStandardMaterial({
-      color: "#ffffff",
-      // 0.55 (was 0.75): the bright gold map + white monogram still
-      // contribute diffuse light, so "M&E" stays legible bright-on-
-      // bright instead of sinking into a dark metallic reflection.
-      metalness: 0.55,
-      roughness: 0.32,
-      envMapIntensity: 1.25,
-      ...(textures?.sealFaceFitted ? { map: textures.sealFaceFitted } : {}),
-    });
-    return [face, side]; // ExtrudeGeometry groups: 0 = caps, 1 = walls
-  }, [textures?.sealFaceFitted]);
+  // The seal photograph: the user's own seal image
+  // (public/images/opening/wax-seal.png — white background removed to
+  // transparency, "M&E" baked into the centre circle). Loaded as a
+  // texture and carried on a plain plane — the PNG itself has the
+  // wavy hand-poured edge, and its transparent corners show nothing,
+  // so the seal is never a square. Same file the DOM WaxSeal renders,
+  // so both paths look identical. Disposed on unmount.
+  const [sealTex, setSealTex] = useState<THREE.Texture | null>(null);
   useEffect(() => {
+    const tex = new THREE.TextureLoader().load("/images/opening/wax-seal.png");
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    // No mipmaps: the 1211px texture is minified onto a ~72px plane, so
+    // the default LinearMipmapLinear chain reads the letters from a
+    // ~76px mip level and blurs the fine "M&E" strokes. Sampling the
+    // full-res texture directly (LinearFilter) keeps the engraved
+    // monogram as sharp as the DOM <img> downscale. Safe here: the
+    // seal is static at rest and gone 0.55s after it starts breaking,
+    // so there is no sustained minified motion to shimmer.
+    tex.minFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    setSealTex(tex);
     return () => {
-      wholeSealMats.forEach((m) => m.dispose());
+      tex.dispose();
+      setSealTex(null);
     };
-  }, [wholeSealMats]);
+  }, []);
 
   // WALL-CLOCK POSES (Lane 2 fix): every phase-driven degree of
   // freedom is an eased function of the wall time since its stage
@@ -432,8 +381,24 @@ export function EnvelopeScene({
     if (sideLRef.current) sideLRef.current.rotation.y = -0.55 * flapP;
     if (sideRRef.current) sideRRef.current.rotation.y = 0.55 * flapP;
     if (cardRef.current) {
+      // Seal Round-2 — the card is NEVER visible behind the pocket:
+      // while the flap opens (0.6–1.5s) the pocket's V-notch uncovers
+      // the card's text while it still sits tucked behind the pocket
+      // (z 0.012 < pocket 0.02), slicing "TOGETHER WITH THEIR
+      // FAMILIES" / "Maher & Elara" mid-glyph — the exact composition
+      // of the user's complaint, caught again in round-1 QA. So the
+      // card stays hidden until the rise starts (idx >= 4), and from
+      // its first visible frame it sits IN FRONT of the pocket (z 0.05
+      // > pocket 0.02 / flap 0.035); the 0.038 jump toward the camera
+      // is <1% of apparent size, invisible. The flap gate keeps a
+      // skip (all stages stamped at once) from flashing the card over
+      // the still-closed flap while the overlay fades.
+      const cardOut = idx >= 4 && flapP >= 0.85;
+      cardRef.current.visible = cardOut;
       cardRef.current.position.y = CARD_REST_Y + 1.5 * riseP;
-      cardRef.current.position.z = CARD_REST_Z + 0.3 * riseP + 0.7 * expandP;
+      cardRef.current.position.z = cardOut
+        ? 0.05 + 0.3 * riseP + 0.7 * expandP
+        : CARD_REST_Z;
       cardRef.current.rotation.x = 0.14 * riseP;
       cardRef.current.scale.setScalar(1 + 0.5 * expandP);
     }
@@ -679,22 +644,25 @@ export function EnvelopeScene({
           </lineSegments>
         </group>
 
-        {/* Wax seal — whole while intact/breaking. The body is the
-            extruded hand-poured blob itself (never a perfect disc), with
-            the embossed "M&E" face on its front cap. */}
+        {/* Wax seal — whole while intact/breaking. A plain plane
+            carrying the user's seal photograph (transparent PNG, so
+            the wavy poured edge is the silhouette — never a square).
+            0.74 wide matches the old blob's ~0.74 diameter, i.e.
+            ~23% of the 3.2-wide envelope. UNLIT (MeshBasicMaterial,
+            toneMapped={false}): the PNG already carries its own baked
+            shading and the engraved dark monogram (#8a6d2f) — a lit
+            MeshStandardMaterial under the ambient 0.8 + key 2.0 +
+            env map washed the monogram pale champagne-on-gold and
+            unreadable at 390px (Seal Round 2). Unlit + untone-mapped
+            reproduces the texture exactly as authored, i.e. identical
+            to the DOM <img> path, and no scene light can wash it out. */}
         <group ref={sealRef} position={SEAL_POS}>
-          <mesh geometry={blobGeo} material={wholeSealMats} />
-          {/* Two wax drips at the bottom rim — elongated and straddling
-              the blob edge, so they read as wax running off the seal,
-              never as free-floating balls. */}
-          <mesh position={[-0.13, -0.385, -0.01]} rotation={[0, 0, 0.12]} scale={[1, 1.8, 1]}>
-            <circleGeometry args={[0.032, 20]} />
-            <meshStandardMaterial color={GOLD_DARK} metalness={0.85} roughness={0.4} />
-          </mesh>
-          <mesh position={[0.15, -0.378, -0.01]} rotation={[0, 0, -0.1]} scale={[1, 1.7, 1]}>
-            <circleGeometry args={[0.026, 20]} />
-            <meshStandardMaterial color={GOLD_DARK} metalness={0.85} roughness={0.4} />
-          </mesh>
+          {sealTex && (
+            <mesh>
+              <planeGeometry args={[0.74, 0.745]} />
+              <meshBasicMaterial map={sealTex} transparent toneMapped={false} />
+            </mesh>
+          )}
           {/* Crack line — invisible until the seal starts breaking. */}
           <mesh ref={crackRef} position={[0, 0, 0.052]} rotation={[0, 0, 0.06]}>
             <planeGeometry args={[0.014, 0.6]} />

@@ -32,10 +32,6 @@ export type EnvelopeTextures = {
   faceBumpPocket: THREE.CanvasTexture;
   /** Invitation card face: gold border + names + date, sRGB. */
   cardFace: THREE.CanvasTexture;
-  /** Wax-seal face: champagne-gold radial + "M&E" monogram, sRGB. */
-  sealFace: THREE.CanvasTexture;
-  /** Seal face fitted to the extruded blob's shape-coord UVs. */
-  sealFaceFitted: THREE.CanvasTexture;
   /** Soft elliptical floor shadow, sRGB. */
   shadow: THREE.CanvasTexture;
   /** Soft radial gold halo behind the envelope — alpha fades to 0 at
@@ -240,8 +236,9 @@ function drawFrond(
  * (curved bezier stems, paired leaflets each), mirrored left/right,
  * small scroll curls at the base and a bud at the top. No straight rays.
  * The fan is WIDE rather than tall (outer fronds lean out at 1.3 rad)
- * and `squashY` (< 1) shortens it vertically, so a large motif fits
- * the flap above the seal instead of hiding behind it.
+ * and `squashY` (< 1) shortens it vertically, so the motif stays a
+ * small, fine emboss above the seal instead of a weed sprouting
+ * out of it.
  */
 function drawPalmette(
   ctx: CanvasRenderingContext2D,
@@ -275,11 +272,12 @@ function drawPalmette(
   ctx.quadraticCurveTo(2, -52, 0, -108);
   ctx.stroke();
   // Five fronds: centre + two mirrored pairs, wide-leaning outward.
-  drawFrond(ctx, 0, 108, 7, fill, stroke);
-  drawFrond(ctx, 0.7, 100, 6, fill, stroke);
-  drawFrond(ctx, -0.7, 100, 6, fill, stroke);
-  drawFrond(ctx, 1.3, 80, 5, fill, stroke);
-  drawFrond(ctx, -1.3, 80, 5, fill, stroke);
+  // Leaflet counts kept low (6/5/4) so the fan reads delicate.
+  drawFrond(ctx, 0, 108, 6, fill, stroke);
+  drawFrond(ctx, 0.7, 100, 5, fill, stroke);
+  drawFrond(ctx, -0.7, 100, 5, fill, stroke);
+  drawFrond(ctx, 1.3, 80, 4, fill, stroke);
+  drawFrond(ctx, -1.3, 80, 4, fill, stroke);
   // Top bud.
   ctx.save();
   ctx.translate(0, -112);
@@ -328,10 +326,11 @@ function buildPaperBump(): THREE.CanvasTexture {
   ctx.strokeStyle = "#8e8e8e";
   ctx.lineWidth = 1;
   ctx.strokeRect(22, 22, 512 - 44, 320 - 44);
-  // Corner sprigs (raised, light grey) + central palmette.
+  // Corner sprigs (raised, light grey) + central palmette (small and
+  // fine — a subtle embossed motif, never a weed above the seal).
   drawSprig(ctx, 64, 296, 0.85, false, "#c2c2c2", "#d8d8d8");
   drawSprig(ctx, 448, 296, 0.85, true, "#c2c2c2", "#d8d8d8");
-  drawPalmette(ctx, 256, 132, 0.8, "#b0b0b0", "#d8d8d8");
+  drawPalmette(ctx, 256, 132, 0.6, "#b0b0b0", "#d8d8d8");
   return toTexture(canvas, false);
 }
 
@@ -343,10 +342,10 @@ function buildPaperBump(): THREE.CanvasTexture {
  * on mid-grey, so raking light catches real relief). Canvas 1024×640
  * matches the 3.2×2.0 envelope aspect; `fitted()` maps it onto the
  * flap/pocket shape UVs. Layout in canvas px (y down): palmette origin
- * (512, 250), drawn wide (scale 2.3, squashY 0.72) so the fan clears
- * the seal and spans ~38% of the envelope width; sprigs at (118/906,
- * 584), scale 2.0, land on the pocket's lower corners; the V apex
- * (512, 333) is the pocket fold.
+ * (512, 225), drawn small and fine (scale 1.6, squashY 0.62) so it
+ * spans ~27% of the envelope width and its base clears the seal;
+ * sprigs at (118/906, 584), scale 2.0, land on the pocket's lower
+ * corners; the V apex (512, 333) is the pocket fold.
  */
 function drawEnvelopeFace(
   ctx: CanvasRenderingContext2D,
@@ -388,7 +387,10 @@ function drawEnvelopeFace(
   ctx.stroke();
   // Central palmette (sits on the flap, fully clear of the seal) +
   // corner sprigs (on the pocket, larger so they read at 390px).
-  drawPalmette(ctx, 512, 250, 2.3, motifStroke, motifFill, 0.72);
+  // Palmette is SMALL and fine now (was scale 2.3 — it read as a
+  // weed sprouting out of the seal): scale 1.6, squashY 0.62, origin
+  // raised to y 225 so its base clears the seal's top edge.
+  drawPalmette(ctx, 512, 225, 1.6, motifStroke, motifFill, 0.62);
   drawSprig(ctx, 118, 584, 2.0, false, motifStroke, motifFill);
   drawSprig(ctx, 906, 584, 2.0, true, motifStroke, motifFill);
 }
@@ -486,47 +488,6 @@ function buildCardFace(): THREE.CanvasTexture {
   return toTexture(canvas, true);
 }
 
-function buildSealFace(): THREE.CanvasTexture {
-  const S = 256;
-  const { canvas, ctx } = makeCanvas(S, S);
-  // Monogram from the config monogram ("M & E") with spaces removed —
-  // never `initials` ("ME"): the ampersand must survive on the seal.
-  const sealText = wedding.couple.monogram.replace(/\s+/g, "");
-  // Champagne-gold radial, light at upper-left like poured wax.
-  // Brightened throughout (D2): the old stops sank to dark bronze
-  // once lit; the monogram must read bright gold-on-gold.
-  const g = ctx.createRadialGradient(96, 78, 8, 128, 128, 128);
-  g.addColorStop(0, "#f8eec9");
-  g.addColorStop(0.35, "#eed9a0");
-  g.addColorStop(0.62, "#ddc184");
-  g.addColorStop(0.85, "#c9a86a");
-  g.addColorStop(1, "#a98548");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, S, S);
-  // Embossed inner rings.
-  ctx.strokeStyle = "rgba(242,227,188,0.85)";
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.arc(128, 128, 102, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.strokeStyle = "rgba(122,90,30,0.4)";
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.arc(128, 128, 92, 0, Math.PI * 2);
-  ctx.stroke();
-  // Monogram — deep shadow copy (emboss depth) then lit copy.
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.font = "600 76px Georgia, 'Times New Roman', serif";
-  ctx.fillStyle = "rgba(122,90,30,0.55)";
-  ctx.fillText(sealText, 131, 134);
-  ctx.fillStyle = "#fffbe8";
-  ctx.fillText(sealText, 128, 130);
-  // Tiny sprig beside the monogram.
-  drawSprig(ctx, 198, 170, 0.26, false, "#8a6a2a", "#a98548");
-  return toTexture(canvas, true);
-}
-
 /** Soft radial gold halo: warm at the centre, alpha 0 at the edge, so
     the glow has no hard rim at all (a flat disc's edge read as a
     framing outline). Canvas is transparent outside the gradient. */
@@ -565,7 +526,6 @@ export function buildTextures(): EnvelopeTextures {
   const paperBump = buildPaperBump();
   const faceColor = buildEnvelopeFaceColor();
   const faceBump = buildEnvelopeFaceBump();
-  const sealFace = buildSealFace();
   return {
     paperColor,
     paperBump,
@@ -578,8 +538,6 @@ export function buildTextures(): EnvelopeTextures {
     faceColorPocket: fitted(faceColor, 3.2, 2.0),
     faceBumpPocket: fitted(faceBump, 3.2, 2.0),
     cardFace: buildCardFace(),
-    sealFace,
-    sealFaceFitted: fitted(sealFace, 0.86, 0.86),
     shadow: buildShadow(),
     glow: buildGlow(),
   };

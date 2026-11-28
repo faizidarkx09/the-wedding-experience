@@ -1,176 +1,89 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Volume2, VolumeX, X } from "lucide-react";
 import { gsap, registerGsap } from "@/animations/gsap";
 import { wedding } from "@/config/wedding";
-import WaxSeal from "./WaxSeal";
-import { playChime, playRustle, playSwell } from "./sound";
-import { prefersReducedMotion, webglAvailable, type OpenPhase } from "./openingPhase";
+import { playChime } from "./sound";
 import OpeningAtmosphere from "./atmosphere/OpeningAtmosphere";
 
 /**
- * The 3D invitation opening.
+ * The card-only invitation opening (2026-11-28, Lane 1 rebuild).
  *
- * THE CARD-TUCK RULE (learned from past rejections): at rest the invitation
- * card sits fully INSIDE the envelope — its top edge is below the envelope's
- * top edge and it is covered by the closed flap and the front pocket. It
- * slides up out of the envelope ONLY after the guest taps to open.
+ * NO ENVELOPE AT THE START — by the user's final order. The site opens
+ * directly on the invitation CARD itself, centred on the photographic
+ * palace-hall background (OpeningAtmosphere). There is no envelope in
+ * any form here: no 3D envelope scene, no DOM envelope (flap / pocket /
+ * side flaps), no wax seal, no seal-break, no flap-open ceremony, and
+ * no "Opening your invitation" envelope language. This file imports
+ * neither Envelope3D nor WaxSeal.
  *
- * Sequence: monogram fades in → envelope floats in → "TAP TO OPEN" →
- * tap: wax seal breaks → flap rotates open in 3D → card rises out →
- * card expands and the overlay dissolves into the site. DOM FALLBACK
- * CARD RULE (fix 2026-11-28, from the user's phone screenshot): the
- * rising card must pass IN FRONT of the pocket (z-50 at rise start,
- * raised from z-10 only once the ceremony starts, so at rest it stays
- * tucked inside) and rise DEEP enough (yPercent -112) that its whole
- * body clears the envelope top edge before it expands — the old
- * yPercent -64 left ~40% of the card behind the pocket, whose V-notch
- * diagonals sliced "MAHER & ELARA" / "TOGETHER WITH THEIR FAMILIES"
- * mid-glyph. SEAL ROUND-2 (2026-11-28): z-50 at rise start was NOT
- * enough — the flap uncovers the pocket's V-notch at ~0.84s, half a
- * second BEFORE the rise starts, so the card still showed sliced
- * through the notch (round-1 QA, 1.38s frame). The card is now hidden
- * (opacity 0) from the tap until the rise starts, so the notch shows
- * only the empty envelope interior while the flap opens; it fades back
- * in (0.2s) exactly as it starts rising, in front of the pocket.
- * The overlay fade is delayed until after a full-visibility hold, so
- * the whole card is seen before it dissolves.
- * path the overlay fade is GATED on the scene reporting the card fully
- * risen + expanded on a rendered frame (onRevealReady) — the fade
- * never runs on the GSAP clock alone, so the card cannot vanish
- * mid-ceremony; a 5s tap-time wall-clock safety timer (independent
- * of GSAP — Lane 2b) dissolves the overlay if the scene never reports. GSAP timeline, guarded against double execution,
+ * Sequence: monogram + headings fade in → card rests, whole and
+ * readable, on the hall backdrop → "TAP TO OPEN" → tap: a soft chime,
+ * the headings and CTA fade away, the card holds ~1s fully readable,
+ * then it expands IN PLACE (scale only, transform-origin centre, no
+ * vertical travel — it never shoots up out of view, never slices,
+ * never shows a blank panel) while the overlay dissolves into the
+ * hero. GSAP timeline, guarded against double execution,
  * interruptible (Skip / Escape at any point), skip-able.
- * Sound (a soft two-note chime) plays only after the tap, and only if unmuted.
+ * Sound (a soft two-note chime) plays only after the tap, and only if
+ * unmuted. Reduced motion: the card is shown statically, held a beat,
+ * then the overlay dissolves — no scale, no float.
  *
- * COORDINATION NOTE (Lane 2 — orchestration): the ceremony runs on one
- * of two paths, chosen once on mount. WebGL path — Envelope3D (R3F)
- * renders the envelope inside the open button and is driven by the
- * shared `OpenPhase` state from ./openingPhase ("idle" → "seal-breaking"
- * → "seal-broken" → "flap-open" → "card-rising" → "expanding" → "done");
- * the DOM envelope is unmounted and WaxSeal is not rendered (the R3F
- * scene owns the seal). Fallback path (no WebGL, reduced motion, or
- * low-power) — the CSS-3D DOM envelope below + WaxSeal `state` prop,
- * animated by the GSAP timeline, exactly as before; phase stays "idle".
- * The R3F canvas is pointer-events-none so taps always reach the button.
+ * The card face is the existing design: TOGETHER WITH THEIR FAMILIES /
+ * MAHER & ELARA / 18 DECEMBER 2026 / 18 · 12 · 2026.
  */
 
-// Heavy WebGL scene — dynamic import, never blocks the opening.
-// The R3F lane owns Envelope3D's props; this cast pins the phase
-// contract from ./openingPhase so this file typechecks (and the old
-// ambient-only scene safely ignores the extra prop at runtime) even
-// while that rewrite is still landing.
-const Envelope3D = dynamic(() => import("./Envelope3D"), { ssr: false });
-const Envelope3DScene = Envelope3D as unknown as ComponentType<{
-  phase: OpenPhase;
-  onRevealReady?: () => void;
-}>;
-
-// Sound lives in ./sound (playChime / playRustle / playSwell) — imported
-// above. All three play only after the tap, and only if unmuted.
-
-// SEAL ROUND-3 (2026-11-28, Lane 1): the flap palmette is GONE —
-// deleted entirely, not shrunk or faded. The user called the gold
-// fern frond above the seal a weed and said NO fern/weed element:
-// the flap now carries only its gold fold lines, and the pocket
-// corners carry no sprigs either. The monogram sprig above was
-// removed in the same round for the same reason.
-
+function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 export default function InvitationOpening({ onComplete }: { onComplete: () => void }) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const openButtonRef = useRef<HTMLButtonElement>(null);
-  const envelopeRef = useRef<HTMLDivElement>(null);
-  const flapRef = useRef<HTMLDivElement>(null);
-  const letterRef = useRef<HTMLDivElement>(null);
-  const sealWrapRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLSpanElement>(null);
   const ctaRef = useRef<HTMLParagraphElement>(null);
   const timelineRef = useRef<gsap.core.Timeline | null>(null);
   const floatRef = useRef<gsap.core.Tween | null>(null);
   const runningRef = useRef(false);
   const doneRef = useRef(false);
-  /** Set by the R3F scene (via markRevealReady) on the first rendered
-   * frame where the card has fully risen + expanded. The overlay fade
-   * waits for it — see fadeWhenReady (Lane 2 tap-vanish fix). */
-  const revealReadyRef = useRef(false);
-  /** Wall time of the tap, for the fade safety net. */
-  const tapTimeRef = useRef(0);
-  /** Pending fadeWhenReady re-poll, so skip/unmount can cancel it. */
-  const fadeTimerRef = useRef<number | null>(null);
-  /** Set once the overlay fade tween starts, so the fade can never be
-   * started twice (the timeline poll and the safety timer can both
-   * reach fadeWhenReady). */
-  const fadeStartedRef = useRef(false);
-  /** Tap-time wall-clock safety timer (Lane 2b hardening): scheduled
-   * in open() with setTimeout, INDEPENDENT of the GSAP timeline. The
-   * old safety only started polling from the timeline at 2.55s — if
-   * GSAP ticks starve on a loaded device, the poll never starts and
-   * the overlay traps the guest. This timer guarantees fadeWhenReady
-   * is called 5s after the tap no matter what the timeline does. */
+  /** Tap-time wall-clock safety timer: if GSAP ticks starve on a loaded
+   * device, the overlay still dissolves 5s after the tap — the guest is
+   * never trapped on the opening. finish()/skip() clear it. */
   const safetyTimerRef = useRef<number | null>(null);
-  /** Wall-clock phase timers for the WebGL path (Seal Round-3): the
-   * setTimeout ids that advance the shared phase (seal-breaking →
-   * … → expanding) at real time. Cleared by finish()/skip()/unmount
-   * so a skipped or finished ceremony never advances a phase late. */
-  const phaseTimersRef = useRef<number[]>([]);
-  const [seal, setSeal] = useState<"intact" | "breaking" | "broken">("intact");
   const [opening, setOpening] = useState(false);
-  /** Shared ceremony phase — drives <Envelope3DScene phase={phase} />
-   * on the WebGL path; stays "idle" on the DOM fallback path. */
-  const [phase, setPhase] = useState<OpenPhase>("idle");
-  /** Render path, decided once on mount (see entrance effect). False
-   * until then, so the first paint is the DOM fallback. */
-  const [useWebGL, setUseWebGL] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const [muted, setMuted] = useState(false);
   const mutedRef = useRef(false);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
-  /** The idle float tween also writes `y` on the envelope — it must be dead
-   * before the opening timeline (or a skip fade) touches the same element,
-   * or the two tweens fight over `y` for the rest of the ceremony. */
+  /** The idle float tween writes `y` on the card — it must be dead
+   * before the opening timeline (or a skip fade) touches the same
+   * element, or the two tweens fight over `y` for the rest of the
+   * ceremony. */
   const stopFloat = useCallback(() => {
     floatRef.current?.kill();
     floatRef.current = null;
   }, []);
 
-  // Entrance: monogram + envelope fade/float in. The render path is
-  // decided once here, on mount (client-only — no window on the server):
-  // WebGL only when a context exists AND motion is full AND the device
-  // is not low-power. Low-power = a narrow viewport on a ≤4-core device,
-  // or the user asked the browser to save data.
+  // Entrance: monogram + headings + card fade in, card floats gently.
   useEffect(() => {
     registerGsap();
-    const reduced = prefersReducedMotion();
-    const lowPower =
-      (window.innerWidth < 640 && (navigator.hardwareConcurrency ?? Infinity) <= 4) ||
-      Boolean(
-        (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData,
-      );
-    const webgl = webglAvailable() && !reduced && !lowPower;
-    setUseWebGL(webgl);
-    // No auto-focus on mount: Blink treats programmatic focus on fresh
-    // load as :focus-visible, so focusing here paints the gold
-    // focus-visible ring in the as-loaded rest state (R3-1). Keyboard
-    // users still reach the envelope — see the one-time Tab listener
-    // below, which focuses it only after the user starts tabbing.
-    if (reduced) return;
+    if (prefersReducedMotion()) return;
     const ctx = gsap.context(() => {
       gsap.fromTo(
         "[data-open-anim]",
         { opacity: 0, y: 24 },
         { opacity: 1, y: 0, duration: 1, stagger: 0.18, ease: "power3.out", delay: 0.15 },
       );
-      // Idle float is DOM-fallback only: on the WebGL path the R3F
-      // scene floats the envelope itself, and a DOM tween on the same
-      // element would fight it. envelopeRef is null once the DOM
-      // envelope unmounts, so guard the target as well.
-      if (!webgl && envelopeRef.current) {
-        floatRef.current = gsap.to(envelopeRef.current, {
-          y: -8,
+      if (cardRef.current) {
+        floatRef.current = gsap.to(cardRef.current, {
+          y: -6,
           duration: 2.6,
           ease: "sine.inOut",
           yoyo: true,
@@ -184,7 +97,7 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
     };
   }, []);
 
-  // Keyboard-modality gate for the envelope button (R3-1): focus it only
+  // Keyboard-modality gate for the open button (R3-1): focus it only
   // once the user starts tabbing. On the first plain Tab from the body,
   // focus the button (preventDefault so the browser's own Tab advance
   // doesn't immediately move focus past it to Skip) — the focus-visible
@@ -216,93 +129,26 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
       window.clearTimeout(safetyTimerRef.current);
       safetyTimerRef.current = null;
     }
-    if (fadeTimerRef.current !== null) {
-      window.clearTimeout(fadeTimerRef.current);
-      fadeTimerRef.current = null;
-    }
-    phaseTimersRef.current.forEach((id) => window.clearTimeout(id));
-    phaseTimersRef.current = [];
     onCompleteRef.current();
   }, [stopFloat]);
-
-  const markRevealReady = useCallback(() => {
-    revealReadyRef.current = true;
-  }, []);
-
-  /**
-   * Fade the overlay ONLY once the 3D scene has rendered the card
-   * fully risen + expanded (Lane 2 tap-vanish fix). The old code faded
-   * on the GSAP clock at 2.55s while the damped scene lagged ~1.5s
-   * behind it, so the card never visibly left the envelope before the
-   * overlay dissolved. Safety net: if the scene never reports (e.g.
-   * the WebGL context is lost mid-ceremony) the overlay still
-   * dissolves 5s after the tap — the guest is never trapped on the
-   * opening. Two independent triggers reach this function: a
-   * wall-clock timer calls it at 2.55s (then it polls every 100ms),
-   * and the tap-time wall-clock safety timer calls it at 5s even if
-   * GSAP ticks starve and the timeline never gets there (Lane 2b
-   * hardening). Single-fire via fadeStartedRef; Skip cancels it.
-   */
-  const fadeWhenReady = useCallback(() => {
-    if (doneRef.current || fadeStartedRef.current) return;
-    if (revealReadyRef.current || performance.now() - tapTimeRef.current > 5000) {
-      fadeStartedRef.current = true;
-      if (safetyTimerRef.current !== null) {
-        window.clearTimeout(safetyTimerRef.current);
-        safetyTimerRef.current = null;
-      }
-      if (fadeTimerRef.current !== null) {
-        window.clearTimeout(fadeTimerRef.current);
-        fadeTimerRef.current = null;
-      }
-      gsap.to(overlayRef.current, {
-        opacity: 0,
-        duration: 0.7,
-        ease: "power2.inOut",
-        onComplete: () => {
-          setPhase("done");
-          finish();
-        },
-      });
-      return;
-    }
-    if (fadeTimerRef.current !== null) {
-      window.clearTimeout(fadeTimerRef.current);
-    }
-    fadeTimerRef.current = window.setTimeout(fadeWhenReady, 100);
-  }, [finish]);
 
   const open = useCallback(() => {
     if (runningRef.current || doneRef.current) return;
     runningRef.current = true;
-    tapTimeRef.current = performance.now();
-    revealReadyRef.current = false;
-    fadeStartedRef.current = false;
-    // Tap-time wall-clock safety net (Lane 2b): independent of the
-    // GSAP timeline — if GSAP ticks starve, the timeline's 2.55s
-    // fadeWhenReady never fires, but this timer still calls it at
-    // 5s, so the overlay can never trap the guest. finish()/skip()
-    // clear it; fadeWhenReady clears it once the fade starts.
+    // Tap-time wall-clock safety net: independent of the GSAP timeline.
     if (safetyTimerRef.current !== null) {
       window.clearTimeout(safetyTimerRef.current);
     }
-    safetyTimerRef.current = window.setTimeout(() => fadeWhenReady(), 5000);
+    safetyTimerRef.current = window.setTimeout(() => finish(), 5000);
     setOpening(true);
     setAnnouncement("Opening your invitation.");
     if (!mutedRef.current) playChime();
 
     if (prefersReducedMotion()) {
-      // Reduced motion: show the WHOLE card statically instead of
-      // skipping it into invisibility — seal broken, flap open, card
-      // fully risen in front of the pocket — hold it for a beat so the
-      // guest actually sees the invitation, then dissolve the overlay.
-      // (Skip still exits instantly via skip(), which bypasses this.)
-      setSeal("broken");
-      if (sealWrapRef.current) gsap.set(sealWrapRef.current, { opacity: 0 });
-      if (flapRef.current)
-        gsap.set(flapRef.current, { rotationX: 180, transformPerspective: 1200 });
-      if (letterRef.current)
-        gsap.set(letterRef.current, { yPercent: -112, zIndex: 50 });
+      // Reduced motion: show the WHOLE card statically, hold it for a
+      // beat so the guest actually sees the invitation, then dissolve
+      // the overlay. (Skip still exits instantly via skip(), which
+      // bypasses this.)
       gsap.to(overlayRef.current, {
         opacity: 0,
         duration: 0.4,
@@ -316,116 +162,22 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
     stopFloat();
     const tl = gsap.timeline({
       defaults: { ease: "power3.inOut" },
-      onComplete: () => {
-        // DOM fallback: the timeline IS the ceremony — finish when it
-        // ends. WebGL path: finish() is driven by fadeWhenReady (the
-        // card-reveal gate), never by this clock.
-        if (!useWebGL) finish();
-      },
+      onComplete: finish,
     });
     timelineRef.current = tl;
 
-    // The CTA fade hides TAP TO OPEN + SCROLL FOR MORE together.
+    // Headings + CTA fade away (opacity only — layout never moves, so
+    // the card stays exactly where it rested, centred in the viewport).
+    tl.to(headerRef.current, { opacity: 0, duration: 0.4 }, 0);
     tl.to(ctaRef.current, { opacity: 0, duration: 0.3 }, 0);
-
-    if (useWebGL) {
-      // WebGL path, SEAL ROUND-3: the phases advance on WALL CLOCK
-      // (setTimeout), never on the GSAP timeline. On a slow /
-      // software-rendered device the GSAP ticker starves (rAF at
-      // ~1fps, lagSmoothing discards the gaps), so the old tl.add
-      // callbacks fired at a fraction of wall speed — the phases
-      // lagged far behind while the 5s wall-clock safety faded the
-      // overlay mid-ceremony. Wall-clock timers advance the phases at
-      // real time; the R3F poses are already wall-clock functions of
-      // the phase stamps, so a late frame lands on the correct pose.
-      // The overlay fade is still gated on onRevealReady: the 2.55s
-      // timer below calls fadeWhenReady, which polls until the scene
-      // has actually rendered the card fully risen + expanded, with
-      // the 5s safety as backstop. The timeline above carries only
-      // the CTA fade; its onComplete is a DOM-path no-op here.
-      const at = (ms: number, fn: () => void) => {
-        phaseTimersRef.current.push(window.setTimeout(fn, ms));
-      };
-      at(100, () => setPhase("seal-breaking"));
-      at(450, () => setPhase("seal-broken"));
-      at(600, () => {
-        setPhase("flap-open");
-        if (!mutedRef.current) playRustle();
-      });
-      at(1350, () => {
-        setPhase("card-rising");
-        if (!mutedRef.current) playSwell();
-      });
-      // Hold the risen card a full beat before expanding: the card is
-      // whole + readable from rise-end (~2.35s) until the expand
-      // starts (3.40s), then settles centred (expand ends ~4.10s)
-      // and the gated fade follows — the same hold as the DOM path.
-      at(3400, () => setPhase("expanding"));
-      at(2550, fadeWhenReady);
-      return;
-    }
-
-    // DOM fallback path: the CSS-3D envelope + WaxSeal, as before.
-    setSeal("breaking");
-    tl.to(sealWrapRef.current, { scale: 1.12, duration: 0.35, ease: "power2.out" }, 0.1)
-      // Seal Round-2 — hide the card the instant the ceremony starts.
-      // The card is fully covered at rest (flap + pocket), so this is
-      // a visual no-op — but once the flap rotates open (0.6–1.5s) its
-      // projected triangle stops covering the pocket's V-notch (~0.84s,
-      // when the flap passes ~22°), and the card still sitting behind
-      // the pocket (z-10) shows through the notch with "TOGETHER WITH
-      // THEIR FAMILIES" / "Maher & Elara" sliced mid-glyph until the
-      // rise starts (1.35s) — the exact composition of the user's
-      // complaint, caught again in round-1 QA at 1.38s. Hidden here,
-      // the notch shows only the empty envelope interior while the
-      // flap opens — no sliced text on any frame, even if a GSAP
-      // callback lands a frame late. The card reappears (z-50, in
-      // front of the pocket) exactly as it starts rising.
-      .add(() => {
-        if (letterRef.current) gsap.set(letterRef.current, { opacity: 0 });
-      }, 0.1)
-      .add(() => setSeal("broken"), 0.45)
-      .to(sealWrapRef.current, { opacity: 0, duration: 0.4 }, 0.55)
-      // Flap rotates open around its top edge in 3D perspective.
-      .add(() => {
-        if (!mutedRef.current) playRustle();
-      }, 0.6)
-      .to(
-        flapRef.current,
-        { rotationX: 180, duration: 0.9, ease: "power3.inOut", transformPerspective: 1200 },
-        0.6,
-      )
-      // The card rises OUT of the envelope — only now, after the tap.
-      // IN FRONT of the pocket: raise it to z-50 at rise start (from
-      // z-10 at rest, so the tuck is preserved) and fade it back in
-      // over 0.2s as the rise begins, so it is never seen behind the
-      // pocket — the Round-2 hide above keeps it invisible while the
-      // flap is opening, and the fade softens its reappearance as it
-      // starts moving. DEEP rise: yPercent -112 moves the card
-      // 1.12 × 86% ≈ 96% of the envelope height, so its bottom edge
-      // ends ~6% ABOVE the envelope top — the whole card is clear of
-      // the pocket before it expands. The old -64 left ~40% still
-      // behind the pocket. Hold at full opacity (rise ends 2.50,
-      // expand starts 3.40 — the whole card sits readable for ~0.9s
-      // before it grows), then expand + dissolve together with the
-      // overlay (envelope fade 3.80, overlay fade 4.20, timeline ends
-      // 4.90, inside the 5s safety) so the card is never half-inside
-      // when fading.
-      .add(() => {
-        if (!mutedRef.current) playSwell();
-        if (letterRef.current) gsap.set(letterRef.current, { zIndex: 50 });
-      }, 1.35)
-      .to(letterRef.current, { opacity: 1, duration: 0.2, ease: "power1.out" }, 1.35)
-      .to(letterRef.current, { yPercent: -112, duration: 1.15, ease: "power3.inOut" }, 1.35)
-      // Card expands toward the viewer as the overlay dissolves.
-      .to(
-        letterRef.current,
-        { scale: 1.35, duration: 0.7, ease: "power2.in" },
-        3.4,
-      )
-      .to(envelopeRef.current, { opacity: 0, y: 30, scale: 0.94, duration: 0.7 }, 3.8)
-      .to(overlayRef.current, { opacity: 0, duration: 0.7, ease: "power2.inOut" }, 4.2);
-  }, [finish, stopFloat, useWebGL, fadeWhenReady]);
+    // HOLD: the whole card sits readable for ~1s after the tap
+    // (nothing moves between 0.4s and 1.0s), then it expands IN PLACE
+    // — scale only, centred, no vertical travel — while the overlay
+    // dissolves. The card is never translated, so it cannot leave the
+    // viewport, slice, or show a blank panel.
+    tl.to(cardRef.current, { scale: 1.3, duration: 0.8, ease: "power2.in" }, 1.0);
+    tl.to(overlayRef.current, { opacity: 0, duration: 0.7, ease: "power2.inOut" }, 1.45);
+  }, [finish, stopFloat]);
 
   const skip = useCallback(() => {
     if (doneRef.current) return;
@@ -433,20 +185,10 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
     setOpening(true);
     setAnnouncement("Skipping the invitation.");
     stopFloat();
-    // Cancel a pending reveal-gated fade — skip fades now, itself.
-    if (fadeTimerRef.current !== null) {
-      window.clearTimeout(fadeTimerRef.current);
-      fadeTimerRef.current = null;
-    }
     if (safetyTimerRef.current !== null) {
       window.clearTimeout(safetyTimerRef.current);
       safetyTimerRef.current = null;
     }
-    phaseTimersRef.current.forEach((id) => window.clearTimeout(id));
-    phaseTimersRef.current = [];
-    // Interrupt mid-ceremony: the R3F scene jumps straight to its end
-    // state; the DOM fallback never leaves "idle".
-    if (useWebGL) setPhase("done");
     if (prefersReducedMotion()) {
       finish();
       return;
@@ -459,7 +201,7 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
     // finish() kills the open timeline if it is mid-flight, so a skip
     // pressed during the ceremony interrupts it instead of racing it.
     gsap.to(overlay, { opacity: 0, duration: 0.4, ease: "power2.out", onComplete: finish });
-  }, [finish, stopFloat, useWebGL]);
+  }, [finish, stopFloat]);
 
   // Escape skips — the interrupt path for keyboard users, mid-ceremony too.
   useEffect(() => {
@@ -474,10 +216,7 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
     return () => {
       timelineRef.current?.kill();
       floatRef.current?.kill();
-      if (fadeTimerRef.current !== null) window.clearTimeout(fadeTimerRef.current);
       if (safetyTimerRef.current !== null) window.clearTimeout(safetyTimerRef.current);
-      phaseTimersRef.current.forEach((id) => window.clearTimeout(id));
-      phaseTimersRef.current = [];
     };
   }, []);
 
@@ -496,44 +235,45 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
         {announcement}
       </p>
 
-      {/* m-auto centres the ceremony when it fits and lets short viewports
+      {/* m-auto centres the card when it fits and lets short viewports
           scroll instead of clipping the top; pb-24 keeps content clear of
           the absolute Skip / Sound controls at the bottom. */}
       <div className="relative z-10 m-auto flex w-full max-w-xl flex-col items-center pb-24 pt-6 sm:pt-8 lg:max-w-2xl lg:pt-10">
-        {/* Monogram mark — thin gold ring only (SEAL ROUND-3: the
-            delicate floral sprig that hung off the ring's top-right
-            read as foliage, so it was removed entirely). */}
-        <h1
-          data-open-anim
-          className="monogram-ring relative mt-1 h-24 w-24 sm:h-28 sm:w-28"
-        >
-          <span className="font-display text-[1.75rem] font-medium leading-none tracking-wide text-gold-deep sm:text-[2rem]">
-            {wedding.couple.monogram}
-          </span>
-        </h1>
-        {/* Eyebrow flanked by hairline rules. */}
-        <p data-open-anim className="mt-5 flex items-center justify-center gap-3 text-center">
-          <span aria-hidden="true" className="h-px w-8 bg-gold/60 sm:w-12" />
-          <span className="eyebrow max-[360px]:text-[0.6rem] max-[360px]:tracking-[0.28em]">{wedding.projectName}</span>
-          <span aria-hidden="true" className="h-px w-8 bg-gold/60 sm:w-12" />
-        </p>
-        <p
-          data-open-anim
-          className="mt-3 text-center font-display text-[clamp(2rem,9vw,3.25rem)] italic leading-[1.05] text-ink lg:text-6xl"
-        >
-          {wedding.concept}
-        </p>
-        <p
-          data-open-anim
-          className="mt-3 text-center font-mono text-[0.65rem] uppercase leading-relaxed tracking-[0.3em] text-stone max-[360px]:tracking-[0.22em] sm:text-[0.7rem]"
-        >
-          {wedding.couple.tagline}
-        </p>
-        <div data-open-anim aria-hidden="true" className="rule-ornament mt-5">
-          <span className="text-[0.55rem] leading-none">◆</span>
+        <div ref={headerRef} className="flex w-full flex-col items-center">
+          {/* Monogram mark — thin gold ring only. */}
+          <h1
+            data-open-anim
+            className="monogram-ring relative mt-1 h-24 w-24 sm:h-28 sm:w-28"
+          >
+            <span className="font-display text-[1.75rem] font-medium leading-none tracking-wide text-gold-deep sm:text-[2rem]">
+              {wedding.couple.monogram}
+            </span>
+          </h1>
+          {/* Eyebrow flanked by hairline rules. */}
+          <p data-open-anim className="mt-5 flex items-center justify-center gap-3 text-center">
+            <span aria-hidden="true" className="h-px w-8 bg-gold/60 sm:w-12" />
+            <span className="eyebrow max-[360px]:text-[0.6rem] max-[360px]:tracking-[0.28em]">{wedding.projectName}</span>
+            <span aria-hidden="true" className="h-px w-8 bg-gold/60 sm:w-12" />
+          </p>
+          <p
+            data-open-anim
+            className="mt-3 text-center font-display text-[clamp(2rem,9vw,3.25rem)] italic leading-[1.05] text-ink lg:text-6xl"
+          >
+            {wedding.concept}
+          </p>
+          <p
+            data-open-anim
+            className="mt-3 text-center font-mono text-[0.65rem] uppercase leading-relaxed tracking-[0.3em] text-stone max-[360px]:tracking-[0.22em] sm:text-[0.7rem]"
+          >
+            {wedding.couple.tagline}
+          </p>
+          <div data-open-anim aria-hidden="true" className="rule-ornament mt-5">
+            <span className="text-[0.55rem] leading-none">◆</span>
+          </div>
         </div>
 
-        {/* Envelope scene — the card is tucked INSIDE at rest. */}
+        {/* THE INVITATION CARD — the opening itself. No envelope: the
+            card stands alone, whole and readable, on the hall backdrop. */}
         <button
           type="button"
           ref={openButtonRef}
@@ -543,120 +283,33 @@ export default function InvitationOpening({ onComplete }: { onComplete: () => vo
           className="group mt-5 block cursor-pointer touch-manipulation bg-transparent p-2 outline-none focus-visible:rounded-lg focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-4 focus-visible:ring-offset-ivory sm:mt-6 lg:mt-8"
           data-open-anim
         >
-          {useWebGL ? (
-            /* WebGL path: the R3F envelope fills this box; the canvas is
-               pointer-events-none (inside the scene and on this wrapper)
-               so the tap always reaches the button. The card is tucked
-               inside the R3F envelope at rest, exactly as in the DOM
-               fallback — it rises only when phase advances past the tap. */
-            <span className="pointer-events-none relative block aspect-[8/5] w-[min(400px,84vw)]">
-              <Envelope3DScene phase={phase} onRevealReady={markRevealReady} />
-            </span>
-          ) : (
-            <span className="block [perspective:1200px]">
+          <span
+            ref={cardRef}
+            className="relative flex aspect-[8/5] w-[min(420px,88vw)] flex-col items-center justify-center gap-1 rounded-[3px] border border-gold/40 bg-paper px-4 py-3 text-center shadow-[0_24px_50px_rgba(36,34,31,0.22)] will-change-transform lg:w-[min(520px,58vw)]"
+          >
+            {/* Double gold edge trim — hairline frame inside the card. */}
             <span
-              ref={envelopeRef}
-              className="relative block aspect-[8/5] w-[min(400px,86vw)] rounded-md shadow-[0_24px_50px_rgba(36,34,31,0.22)] lg:w-[min(520px,58vw)]"
-              style={{ background: "#EFE9DE" }}
-            >
-              {/* Envelope back */}
-              <span className="absolute inset-0 rounded-md border border-gold/40 bg-cream" />
-
-              {/* THE CARD — fully inside the envelope at rest:
-                  top 4% / bottom 10% keep it within the envelope bounds,
-                  and the flap + pocket cover it completely. */}
-              <span
-                ref={letterRef}
-                className="absolute inset-x-[5%] bottom-[10%] top-[4%] z-10 flex flex-col items-center justify-center gap-1 rounded-[3px] bg-paper px-4 py-3 text-center shadow-[0_2px_12px_rgba(36,34,31,0.14)] will-change-transform"
-              >
-                <span className="font-mono text-[0.6rem] tracking-[0.35em] text-gold">
-                  TOGETHER WITH THEIR FAMILIES
-                </span>
-                <span className="font-display text-[clamp(1.4rem,6vw,2rem)] font-semibold leading-tight text-ink">
-                  {wedding.couple.names}
-                </span>
-                <span className="h-px w-16 bg-gold/70" />
-                <span className="font-mono text-[0.7rem] tracking-[0.25em] text-stone">
-                  {wedding.date.display}
-                </span>
-              </span>
-
-              {/* Front pocket — the V-cut panel the card slides out from behind.
-                  SEAL ROUND-3: the corner sprigs that rose from the
-                  pocket's lower corners read as weeds, so they were
-                  removed entirely — the pocket is now plain. */}
-              <span
-                aria-hidden="true"
-                className="absolute inset-0 z-20 rounded-md bg-[#E7DECB]"
-                style={{
-                  clipPath: "polygon(0 0, 50% 52%, 100% 0, 100% 100%, 0 100%)",
-                }}
-              />
-              <span
-                aria-hidden="true"
-                className="absolute inset-0 z-20 rounded-md border border-gold/25"
-                style={{
-                  clipPath: "polygon(0 0, 50% 52%, 100% 0, 100% 100%, 0 100%)",
-                }}
-              />
-
-              {/* Flap — rotates open around its top edge. The gold fold
-                  lines live INSIDE the flap so they rotate with it.
-                  SEAL ROUND-3: the central palmette is deleted — no
-                  fern/frond shape above the seal at all. */}
-              <span
-                ref={flapRef}
-                aria-hidden="true"
-                className="absolute inset-x-0 top-0 z-30 h-[56%] will-change-transform"
-                style={{
-                  clipPath: "polygon(0 0, 100% 0, 50% 100%)",
-                  background: "#F3ECDD",
-                  transformOrigin: "top center",
-                  backfaceVisibility: "hidden",
-                }}
-              >
-                {/* Gold fold lines along the flap's diagonal edges. */}
-                <svg
-                  viewBox="0 0 100 56"
-                  preserveAspectRatio="none"
-                  className="absolute inset-0 h-full w-full"
-                >
-                  <g
-                    stroke="#b08d4f"
-                    strokeWidth="1.5"
-                    vectorEffect="non-scaling-stroke"
-                    opacity="0.55"
-                  >
-                    <line x1="0" y1="0" x2="50" y2="56" />
-                    <line x1="100" y1="0" x2="50" y2="56" />
-                  </g>
-                </svg>
-              </span>
-
-              {/* Double gold edge trim — hairline frame around the whole
-                  envelope, UNDER the wax seal (z-40) and above flap /
-                  pocket; border-only so it never covers the card. */}
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-[4px] z-[35] rounded-[3px] border border-[#b08d4f]/50"
-              />
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-[8px] z-[35] rounded-[2px] border border-[#c9a86a]/35"
-              />
-
-              {/* Wax seal at the flap tip — 76px: 22.7% of the 335px
-                  envelope at 390px, inside the 22–26% band (was 72px /
-                  21.5%). */}
-              <span
-                ref={sealWrapRef}
-                className="absolute left-1/2 top-[52%] z-40 -translate-x-1/2 -translate-y-1/2"
-              >
-                <WaxSeal state={seal} size={76} />
-              </span>
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-[6px] rounded-[2px] border border-[#b08d4f]/50"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-[10px] rounded-[1px] border border-[#c9a86a]/35"
+            />
+            <span className="font-mono text-[0.6rem] tracking-[0.35em] text-gold">
+              TOGETHER WITH THEIR FAMILIES
+            </span>
+            <span className="font-display text-[clamp(1.5rem,7vw,2.25rem)] font-semibold leading-tight text-ink">
+              {wedding.couple.names}
+            </span>
+            <span className="h-px w-16 bg-gold/70" />
+            <span className="font-mono text-[0.7rem] tracking-[0.25em] text-stone">
+              {wedding.date.display}
+            </span>
+            <span className="font-mono text-[0.65rem] tracking-[0.3em] text-gold">
+              18 · 12 · 2026
             </span>
           </span>
-          )}
         </button>
 
         <p

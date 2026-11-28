@@ -15,34 +15,34 @@ import PetalsCanvas from "./PetalsCanvas";
  * Layers, bottom to top:
  *   0. PHOTOGRAPHIC atmosphere (LANE 4) — AI-generated images, never
  *      the reference PNG, never a static screenshot of the opening.
- *      The envelope + card stay real interactive 3D/code; these images
+ *      The card stays real interactive code; these images
  *      are background/edge dressing only:
  *      0a. Hall backdrop — bg-hall-portrait.jpg in portrait
  *          orientation (mobile, the primary target), bg-hall.jpg in
  *          landscape (desktop). Clean bright centre, so the monogram,
- *          envelope and CTA stay readable.
+ *          card and CTA stay readable.
  *      0b. Filigree corner — filigree-corner.jpg, top-left (mirrored
  *          top-right at desktop widths only), mix-blend multiply on
  *          the ivory, masked so it melts away from the corner.
  *      0c. Floral edges — florals-side.jpg in the bottom corners,
- *          flanking the envelope/CTA, cropped to the outer-bottom of
+ *          flanking the card/CTA, cropped to the outer-bottom of
  *          the frame and masked so the inner/top edges fade into the
- *          page. Never covering the envelope, seal, monogram or CTA.
+ *          page. Never covering the card, monogram or CTA.
  *      0d. Ivory veil (.opening-photo-veil) — a soft ivory wash over
  *          the photos, strongest at top and bottom, so the images melt
  *          into the page and text stays readable.
  *   1. Warm ivory/champagne radial washes (`.opening-wash`) — soft
  *      background depth, large and low-opacity, with a deeper champagne
- *      wash across the mid-screen band so the space between envelope
+ *      wash across the mid-screen band so the space between card
  *      and CTA stops reading empty.
  *   2. Marble surface suggestion (`.opening-marble`) — an extremely faint
  *      veined wash across the lower third, fading in from a soft edge.
  *   3. Contact shadow (`.opening-shadow`) — a soft low ellipse anchored
- *      to the envelope's REAL bottom edge. It is positioned in JS from
- *      the envelope element's live bounding rect (measured on mount,
+ *      to the invitation card's REAL bottom edge. It is positioned in JS from
+ *      the card element's live bounding rect (measured on mount,
  *      resize, scroll, and every style mutation on the open-button
  *      subtree, so it follows the entrance, the idle float, and the
- *      DOM ↔ WebGL path swap) — never a fixed top-% that drifts when
+ *      card's expansion) — never a fixed top-% that drifts when
  *      the layout changes. Until the first measurement lands it stays
  *      invisible (opacity 0 in CSS), so a misplaced smudge can never
  *      flash on first paint.
@@ -80,16 +80,15 @@ export default function OpeningAtmosphere(): React.JSX.Element {
     let lastTop = Number.NaN;
     let lastLeft = Number.NaN;
     let lastWidth = Number.NaN;
-    let envelopeEl: HTMLElement | null = null;
+    let cardEl: HTMLElement | null = null;
     let resizeObserver: ResizeObserver | null = null;
 
     /**
-     * The envelope box, found from the open button. Both render paths
-     * put the envelope inside that button as the aspect-[8/5] span
-     * (DOM envelope, or the WebGL scene's box) — so this finds the real
-     * element on either path, with no guessed selector depth.
+     * The card box, found from the open button. The card inside that
+     * button is the aspect-[8/5] span — so this finds the real element,
+     * with no guessed selector depth.
      */
-    const findEnvelope = (): HTMLElement | null => {
+    const findCard = (): HTMLElement | null => {
       const button = document.querySelector<HTMLButtonElement>(
         'button[aria-label="Tap to open the invitation"]',
       );
@@ -98,18 +97,18 @@ export default function OpeningAtmosphere(): React.JSX.Element {
     };
 
     /**
-     * Anchor the shadow to the envelope's live rect: its top sits just
-     * under the envelope's bottom edge (6px of overlap so no hairline
-     * gap opens while the envelope floats), its width is ~88% of the
-     * envelope, centred on it. Coordinates are viewport rects minus
+     * Anchor the shadow to the card's live rect: its top sits just
+     * under the card's bottom edge (6px of overlap so no hairline
+     * gap opens while the card floats), its width is ~88% of the
+     * card, centred on it. Coordinates are viewport rects minus
      * the atmosphere layer's own rect, so scrolling is handled too.
      * Writes go straight to the shadow's style (no React state) and
      * are skipped when the rect moved less than half a pixel, so the
      * per-frame idle float costs one cheap rect read, not a re-render.
      */
     const applyPosition = (): void => {
-      if (!envelopeEl) return;
-      const env = envelopeEl.getBoundingClientRect();
+      if (!cardEl) return;
+      const env = cardEl.getBoundingClientRect();
       const box = root.getBoundingClientRect();
       if (env.width === 0 || env.height === 0) return;
       const shadowWidth = env.width * 0.88;
@@ -141,31 +140,30 @@ export default function OpeningAtmosphere(): React.JSX.Element {
       });
     };
 
-    /** (Re-)find the envelope and watch it for size changes. Runs on
-     * mount and whenever the button subtree mutates (DOM ↔ WebGL swap). */
-    const attachEnvelope = (): void => {
-      const next = findEnvelope();
-      if (next === envelopeEl) return;
-      envelopeEl = next;
+    /** (Re-)find the card and watch it for size changes. Runs on
+     * mount and whenever the button subtree mutates. */
+    const attachCard = (): void => {
+      const next = findCard();
+      if (next === cardEl) return;
+      cardEl = next;
       resizeObserver?.disconnect();
       resizeObserver = null;
-      if (envelopeEl) {
+      if (cardEl) {
         resizeObserver = new ResizeObserver(scheduleUpdate);
-        resizeObserver.observe(envelopeEl);
+        resizeObserver.observe(cardEl);
       }
       scheduleUpdate();
     };
 
-    // The envelope moves via GSAP writing inline styles on the open
-    // button subtree (entrance, idle float, ceremony) and swaps DOM ↔
-    // WebGL when the render path settles — watch that subtree for both
-    // kinds of change and re-anchor from the live rect each time.
+    // The card moves via GSAP writing inline styles on the open button
+    // subtree (entrance, idle float, expansion) — watch that subtree
+    // for both kinds of change and re-anchor from the live rect each time.
     const button = document.querySelector(
       'button[aria-label="Tap to open the invitation"]',
     );
     const subtreeObserver = button
       ? new MutationObserver(() => {
-          attachEnvelope();
+          attachCard();
           scheduleUpdate();
         })
       : null;
@@ -178,7 +176,7 @@ export default function OpeningAtmosphere(): React.JSX.Element {
       });
     }
 
-    attachEnvelope();
+    attachCard();
     scheduleUpdate();
     // One more pass after the first paint settles (fonts / layout).
     const settleId = requestAnimationFrame(scheduleUpdate);
@@ -207,7 +205,7 @@ export default function OpeningAtmosphere(): React.JSX.Element {
           landscape orientation (desktop). display:none images are not
           fetched, so only the matching orientation downloads. The
           centre of both frames is clean bright light, so the monogram,
-          envelope and CTA sit on it untouched. */}
+          card and CTA sit on it untouched. */}
       <div className="absolute inset-0 portrait:block landscape:hidden">
         <Image
           src="/images/opening/bg-hall-portrait.jpg"
@@ -261,7 +259,7 @@ export default function OpeningAtmosphere(): React.JSX.Element {
       </div>
 
       {/* 0c — floral edges in the bottom corners, flanking the
-          envelope/CTA (never over them). Cropped to the outer-bottom
+          card/CTA (never over them). Cropped to the outer-bottom
           of the frame — left shows the frame's bottom-left florals,
           right the bottom-right — and masked so the top and inner
           edges fade into the ivory. POLISH (Lane 4b): mobile is
@@ -272,7 +270,7 @@ export default function OpeningAtmosphere(): React.JSX.Element {
           bottom-right rose does, while the narrower width widens
           the clean centre gap to 20vw so TAP TO OPEN breathes.
           The strip's top edge still sits below the CTA (its faded
-          top melts under the veil), and the envelope — 84vw wide —
+          top melts under the veil), and the card — 88vw wide —
           hides the strips' inner reach, so only the outer corners
           read. sm/lg unchanged. */}
       <div className="absolute bottom-0 left-0 h-[9rem] w-[40vw] max-w-[12rem] sm:h-[11rem] sm:max-w-[19rem] lg:h-[13rem] lg:max-w-[22rem]">
@@ -304,10 +302,10 @@ export default function OpeningAtmosphere(): React.JSX.Element {
       {/* 1 — soft background depth. */}
       <div className="opening-wash absolute inset-0" />
 
-      {/* 2 — marble surface under the envelope (lower third). */}
+      {/* 2 — marble surface under the card (lower third). */}
       <div className="opening-marble absolute inset-x-0 bottom-0 h-[38%]" />
 
-      {/* 3 — contact shadow, anchored in JS to the envelope's real
+      {/* 3 — contact shadow, anchored in JS to the card's real
           bottom edge (see effect above). Positioned via inline style;
           the class only carries the look + the invisible-until-measured
           default, so it can never float at a guessed top-%. */}
@@ -321,7 +319,7 @@ export default function OpeningAtmosphere(): React.JSX.Element {
       />
       <FloralSprig className="absolute left-0 top-[58%] w-16 rotate-[18deg] opacity-55 sm:w-16" />
       {/* Second, sparser floral layer: faint sprigs at both edges of the
-          mid-screen band, between envelope and CTA, plus two smaller
+          mid-screen band, between card and CTA, plus two smaller
           ones lower in the band so the edges read dressed, not bare. */}
       <FloralSprig
         flip

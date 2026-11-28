@@ -7,7 +7,7 @@
  * the tips. Stroke-only (1.2px, muted gold #B69A70), no fill blobs,
  * no colour — it is ornament, not illustration. Enriched in round 3
  * (second twig, lower leaf pair, berry cluster) so it reads clearly
- * at 390px, including as the envelope pocket's corner sprigs.
+ * at 390px, including at the small sizes used in the hall backdrop.
  *
  * `flip` mirrors the sprig horizontally so a matching pair can frame
  * the top corners. Opacity and size are controlled by the caller's

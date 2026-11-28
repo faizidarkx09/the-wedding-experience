@@ -12,7 +12,8 @@ import { useEffect, useRef } from "react";
  *
  * Second layer: 9 large, faint petals (40–66px, alpha 0.14–0.24)
  * drifting extra slowly through the mid-screen band (50–86% of height)
- * — the band between envelope and CTA that otherwise reads empty.
+ * — the band between the invitation card and the CTA that otherwise
+ * reads empty.
  * They are the same bezier petal shape, just bigger, fainter, slower.
  *
  * Third layer (round 3): 6 even larger, even softer petals (68–95px,

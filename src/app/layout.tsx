@@ -82,8 +82,7 @@ export default function RootLayout({
       className={`${cormorant.variable} ${manrope.variable} ${dmMono.variable}`}
     >
       <body className="bg-ivory font-body text-ink antialiased">
-        {/* Skip link — targets the <main id="main-content"> in page.tsx
-            once the invitation opening has been dismissed. */}
+        {/* Skip link — targets the <main id="main-content"> in page.tsx. */}
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[100] focus:rounded-full focus:bg-ink focus:px-5 focus:py-3 focus:font-mono focus:text-[0.7rem] focus:tracking-[0.25em] focus:text-paper"
@@ -92,9 +91,7 @@ export default function RootLayout({
         </a>
         {/* Site-wide providers/effects: smooth scroll (Lenis, disabled
             under prefers-reduced-motion), cursor ring (fine pointers
-            only) and the gold scroll-progress bar. They live here so
-            they persist across the opening gate in page.tsx; the
-            opening-driven PageTransition stays in the page. */}
+            only) and the gold scroll-progress bar. */}
         <LenisProvider />
         <CursorEffect />
         <ScrollProgress />
